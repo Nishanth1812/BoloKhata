@@ -9,3 +9,6 @@ node_modules/
 
 # Planning documents stay local
 /docs/
+
+# TypeScript build cache
+*.tsbuildinfo
