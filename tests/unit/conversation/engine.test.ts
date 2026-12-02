@@ -18,7 +18,7 @@ describe('conversation', () => {
     const d = driver(); d.draft(); expect(keys(d.effects)).toContain('readback');
     expect(commits(d.user(intent('confirm_transaction')))).toHaveLength(1);
     expect(commits(d.user(intent('confirm_transaction')))).toHaveLength(0);
-    expect(keys(d.send({ type: 'CommitSucceeded', idempotencyKey: d.session.commitKey!, attempt: d.session.commitAttempt!, transactionId: 't', balancePaise: 125000 }))).toContain('committed');
+    expect(d.send({ type: 'CommitSucceeded', idempotencyKey: d.session.commitKey!, attempt: d.session.commitAttempt!, transactionId: 't', balancePaise: 125000 })).toContainEqual({ type: 'Speak', key: 'committed', params: { transactionId: 't', balancePaise: 125000, customerName: 'Ramesh', amountPaise: 45000 } });
     expect(commits(d.user(intent('confirm_transaction')))).toHaveLength(0);
   });
   it('requires a fresh confirmation and key after correction', () => {
@@ -57,7 +57,7 @@ describe('conversation', () => {
     d.send({ type: 'CommitFailed', idempotencyKey: d.session.commitKey!, attempt: d.session.commitAttempt! }); expect(commits(d.send({ type: 'Retry', version: d.session.version }))[0]).toMatchObject({ ...first, attempt: d.session.commitAttempt });
   });
   it('reads balances without creating a draft', () => {
-    const d = driver(); d.user(intent('get_balance', 'Ramesh')); expect(d.found()).toContainEqual({ type: 'GetBalance', customerId: 'r' }); expect(d.session.pending).toBeNull(); expect(keys(d.send({ type: 'BalanceResult', version: d.session.version, customerId: 'r', balancePaise: 80000 }))).toEqual(['balance']);
+    const d = driver(); d.user(intent('get_balance', 'Ramesh')); expect(d.found()).toContainEqual({ type: 'GetBalance', customerId: 'r' }); expect(d.session.pending).toBeNull(); expect(d.send({ type: 'BalanceResult', version: d.session.version, customerId: 'r', balancePaise: 80000 })).toContainEqual({ type: 'Speak', key: 'balance', params: { balancePaise: 80000, customerName: 'Ramesh' } });
   });
   it('rejects unsupported language and repayment', () => {
     const d = driver(); expect(keys(d.user({ ...intent('record_credit', 'R', 1), language: 'other' }))).toEqual(['unsupported_language']); expect(keys(d.user(intent('record_repayment', 'R', 1)))).toEqual(['repayment_unsupported']); expect(d.session.pending).toBeNull();

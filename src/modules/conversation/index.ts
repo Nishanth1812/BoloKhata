@@ -15,7 +15,7 @@ export type Session = {
   id: string; workspaceId: string; state: State; language: Intent['language']; version: number;
   pending: PendingTransaction | null; commitKey: string | null; expiresAt: number;
   operation?: 'credit' | 'balance'; resolvingName?: string; createName?: string; correction?: boolean;
-  ambiguity?: { name: string; candidates: Candidate[] }; balanceCustomerId?: string;
+  ambiguity?: { name: string; candidates: Candidate[] }; balanceCustomerId?: string; balanceCustomerName?: string;
   commitStatus?: 'inflight' | 'retryable' | 'not_found'; commitAttempt?: number;
 };
 const text = z.string().min(1);
@@ -69,7 +69,7 @@ function change(c: Context, state: State) {
 }
 function resetTransient(s: Session): Session {
   return { ...s, pending: null, commitKey: null, operation: undefined, resolvingName: undefined,
-    createName: undefined, correction: undefined, ambiguity: undefined, balanceCustomerId: undefined,
+    createName: undefined, correction: undefined, ambiguity: undefined, balanceCustomerId: undefined, balanceCustomerName: undefined,
     commitStatus: undefined, commitAttempt: undefined };
 }
 function buildCommitEffect(s: Session): Extract<Effect, { type: 'CommitTransaction' }> | null {
@@ -134,6 +134,7 @@ function handleCustomer(c: Context, event: Extract<Event, { type: 'CustomerResol
     s.resolvingName = undefined;
     s.ambiguity = undefined;
     s.balanceCustomerId = result.customerId;
+    s.balanceCustomerName = result.name;
     change(c, 'Processing');
     c.effects.push({ type: 'GetBalance', customerId: result.customerId });
   } else if (s.pending) {
@@ -215,7 +216,8 @@ function handleCommitResult(c: Context, event: Extract<Event, { idempotencyKey: 
       event.attempt !== s.commitAttempt) return;
   if (event.type === 'CommitSucceeded' || (event.type === 'CommitStatus' && event.status === 'committed')) {
     change(c, 'Completed');
-    say(c, 'committed', { transactionId: event.transactionId, balancePaise: event.balancePaise });
+    say(c, 'committed', { transactionId: event.transactionId, balancePaise: event.balancePaise,
+      customerName: s.pending?.customer?.name, amountPaise: s.pending?.amountPaise });
   } else if (event.type === 'CommitStatus' && event.status === 'not_found') {
     s.commitStatus = 'not_found';
     change(c, 'Error');
@@ -262,7 +264,7 @@ export function step(session: Session, input: unknown, now: number, deps: Depend
   else if (event.type === 'BalanceResult' && session.state === 'Processing' &&
       session.operation === 'balance' && event.customerId === session.balanceCustomerId) {
     change(c, 'Completed');
-    say(c, 'balance', { balancePaise: event.balancePaise });
+    say(c, 'balance', { balancePaise: event.balancePaise, customerName: session.balanceCustomerName });
   }
   return { session: c.session, effects: c.effects };
 }
