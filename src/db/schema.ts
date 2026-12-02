@@ -27,6 +27,7 @@ export const voiceSessions = pgTable("voice_sessions", {
   state: varchar("state").notNull(),
   language: varchar("language").notNull(),
   pendingIntent: jsonb("pending_intent"),
+  session: jsonb("session").notNull().default(sql`'{}'::jsonb`),
   version: integer("version").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
