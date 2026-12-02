@@ -51,6 +51,9 @@ export type MessageKey = 'ask_amount' | 'ask_customer' | 'ask_alias' | 'ask_crea
   'readback_after_correction' | 'cancelled' | 'committed' | 'balance' | 'repeat_request' |
   'unsupported_language' | 'commit_failed' | 'commit_uncertain_retrying' | 'session_expired' |
   'repayment_unsupported';
+export const MESSAGE_KEYS = ['ask_amount', 'ask_customer', 'ask_alias', 'ask_create_customer', 'readback', 'readback_after_correction', 'cancelled', 'committed', 'balance', 'repeat_request', 'unsupported_language', 'commit_failed', 'commit_uncertain_retrying', 'session_expired', 'repayment_unsupported'] as const satisfies readonly MessageKey[];
+const allMessageKeysCovered: Exclude<MessageKey, typeof MESSAGE_KEYS[number]> extends never ? true : never = true;
+void allMessageKeysCovered;
 export type Effect = { type: 'Speak'; key: MessageKey; params: Record<string, unknown> } |
   { type: 'ResolveCustomer'; name: string; alias?: string; candidateCustomerIds?: string[] } |
   { type: 'CommitTransaction'; workspaceId: string; customer: Customer; transactionType: 'CREDIT';
