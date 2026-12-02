@@ -194,9 +194,9 @@ describe('listings', () => {
     const seeded = (await v.customers()).body.customers as { name: string; alias: string | null; balancePaise: number }[];
     const summary = seeded.map(c => `${c.name}|${c.alias}|${c.balancePaise}`).sort();
     expect(summary).toEqual(['Anita|Anita Rao|60000', 'Anita|Anita Sharma|50000', 'Ramesh|null|80000', 'Suresh|null|120000']);
+    h.clock.now += 60_000;
     const asked = await v.turn(sessionOf(started), started.body.version, 'Ramesh ko 450 rupaye udhaar diya');
     await v.turn(sessionOf(started), asked.body.version, 'haan');
-    h.clock.now += 60_000;
     const listed = await v.transactions('?limit=2');
     expect(listed.status).toBe(200);
     expect(listed.body.transactions).toHaveLength(2);
