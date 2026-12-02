@@ -8,7 +8,7 @@ describe.skipIf(process.env.RUN_LIVE_INTENT_EVAL !== '1' || !process.env.OPENROU
     const counts: Record<string, { total: number; correct: number }> = {};
     let exact = 0;
     for (const fixture of fixtures) {
-      const result = await parser.parseUtterance({ ...fixture, language: fixture.language as 'hi-IN' | 'te-IN' | 'en-IN' });
+      const result = await parser.parseUtterance({ transcript: fixture.transcript, state: fixture.state, language: fixture.language as 'hi-IN' | 'te-IN' | 'en-IN' });
       const count = counts[fixture.expected.intent] ??= { total: 0, correct: 0 };
       count.total++;
       if (result.ok && result.intent.intent === fixture.expected.intent) count.correct++;
