@@ -31,14 +31,22 @@ describe("generated migration", () => {
     await orm.insert(customers).values({ workspaceId: other, name: "C", alias: "Alias" });
   });
   it("rejects nonpositive amounts and invalid types", async () => {
-    for (const amount of [0, -1]) await expect(db.query("insert into transactions (customer_id,type,amount_paise,idempotency_key) values ($1,'CREDIT',$2,$3)", [first, amount, randomUUID()])).rejects.toThrow();
-    await expect(db.query("insert into transactions (customer_id,type,amount_paise,idempotency_key) values ($1,'OTHER',1,$2)", [first, randomUUID()])).rejects.toThrow();
+    for (const amount of [0, -1]) await expect(db.query("insert into transactions (customer_id,workspace_id,type,amount_paise,idempotency_key) values ($1,$4,'CREDIT',$2,$3)", [first, amount, randomUUID(), workspace])).rejects.toThrow();
+    await expect(db.query("insert into transactions (customer_id,workspace_id,type,amount_paise,idempotency_key) values ($1,$3,'OTHER',1,$2)", [first, randomUUID(), workspace])).rejects.toThrow();
   });
-  it("enforces global idempotency and customer foreign keys", async () => {
+  it("enforces workspace idempotency and composite ownership", async () => {
     const key = randomUUID();
-    await orm.insert(transactions).values({ customerId: first, type: "CREDIT", amountPaise: BigInt(1), idempotencyKey: key });
-    await expect(orm.insert(transactions).values({ customerId: second, type: "CREDIT", amountPaise: BigInt(1), idempotencyKey: key })).rejects.toThrow();
-    await expect(orm.insert(transactions).values({ customerId: randomUUID(), type: "CREDIT", amountPaise: BigInt(1), idempotencyKey: randomUUID() })).rejects.toThrow();
+    const otherCustomer = randomUUID();
+    await orm.insert(customers).values({ id: otherCustomer, workspaceId: other, name: "Other" });
+    await orm.insert(transactions).values({ workspaceId: workspace, customerId: first, type: "CREDIT", amountPaise: BigInt(1), idempotencyKey: key });
+    await orm.insert(transactions).values({ workspaceId: other, customerId: otherCustomer, type: "CREDIT", amountPaise: BigInt(1), idempotencyKey: key });
+    await expect(orm.insert(transactions).values({ workspaceId: workspace, customerId: second, type: "CREDIT", amountPaise: BigInt(1), idempotencyKey: key })).rejects.toThrow();
+    try {
+      await orm.insert(transactions).values({ workspaceId: workspace, customerId: otherCustomer, type: "CREDIT", amountPaise: BigInt(1), idempotencyKey: randomUUID() });
+      expect.fail("ownership foreign key accepted a mismatched workspace");
+    } catch (error) {
+      expect((error as { cause?: { code?: string } }).cause?.code).toBe("23503");
+    }
   });
   it("inserts synthetic seeds and derives balances", async () => {
     const seedWorkspace = randomUUID();

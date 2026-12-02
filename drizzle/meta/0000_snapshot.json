@@ -1,5 +1,5 @@
 {
-  "id": "f9f63c6f-b180-4407-92f3-a4235c803525",
+  "id": "52d230be-b78a-49a8-b09f-215accd569d7",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -82,7 +82,16 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "customers_id_workspace_id_unique": {
+          "name": "customers_id_workspace_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "workspace_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -100,6 +109,12 @@
         },
         "customer_id": {
           "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -131,6 +146,27 @@
         }
       },
       "indexes": {
+        "transactions_workspace_customer_idx": {
+          "name": "transactions_workspace_customer_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "transactions_customer_id_idx": {
           "name": "transactions_customer_id_idx",
           "columns": [
@@ -148,15 +184,17 @@
         }
       },
       "foreignKeys": {
-        "transactions_customer_id_customers_id_fk": {
-          "name": "transactions_customer_id_customers_id_fk",
+        "transactions_customer_workspace_fk": {
+          "name": "transactions_customer_workspace_fk",
           "tableFrom": "transactions",
           "tableTo": "customers",
           "columnsFrom": [
-            "customer_id"
+            "customer_id",
+            "workspace_id"
           ],
           "columnsTo": [
-            "id"
+            "id",
+            "workspace_id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -164,10 +202,11 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "transactions_idempotency_key_unique": {
-          "name": "transactions_idempotency_key_unique",
+        "transactions_workspace_idempotency_key_unique": {
+          "name": "transactions_workspace_idempotency_key_unique",
           "nullsNotDistinct": false,
           "columns": [
+            "workspace_id",
             "idempotency_key"
           ]
         }

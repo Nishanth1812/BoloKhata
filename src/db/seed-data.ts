@@ -13,7 +13,7 @@ export function buildSeedData({ workspaceId, now, newId }: { workspaceId: string
   for (const entry of entries) {
     const id = newId();
     customers.push({ id, workspaceId, name: entry.name, alias: entry.alias, createdAt: now });
-    transactions.push({ id: newId(), customerId: id, type: "CREDIT", amountPaise: entry.amount, idempotencyKey: `seed-${workspaceId}-${entry.key}-opening`, createdAt: now });
+    transactions.push({ id: newId(), workspaceId, customerId: id, type: "CREDIT", amountPaise: entry.amount, idempotencyKey: `seed-${workspaceId}-${entry.key}-opening`, createdAt: now });
   }
   return { customers, transactions };
 }

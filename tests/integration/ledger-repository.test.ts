@@ -1,3 +1,9 @@
+// Manual verification against a DISPOSABLE PostgreSQL database, using two connections:
+// Seed 100. A locks the customer and inserts repayment 80 without committing; B's
+// repayment 80 must wait. Commit A: B must see 20 and reject. Repeat with A
+// rolling back, and with credit versus repayment in both lock orders. Verify the
+// production driver's 23505 error includes the constraint name, including Neon
+// HTTP and WebSocket drivers. PGlite cannot prove these concurrency properties.
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
@@ -8,7 +14,8 @@ import { createLedgerRepository } from '../../src/db/ledger-repository';
 import { BalanceLimitExceededError, CustomerNotFoundError, IdempotencyKeyConflictError, MAX_AMOUNT_PAISE, recordTransaction, RepaymentExceedsBalanceError, UniqueIdempotencyKeyError } from '../../src/modules/ledger';
 
 const client = new PGlite();
-const db = drizzle(client);
+const queries: string[] = [];
+const db = drizzle(client, { logger: { logQuery(query) { queries.push(query.toLowerCase()); } } });
 const repo = createLedgerRepository(db);
 let workspace: string, other: string, customer: string, foreign: string;
 beforeAll(async () => {
@@ -36,14 +43,14 @@ it('replays identical keys and rejects different amounts', async () => {
   await expect(record(101, { idempotencyKey: key })).rejects.toBeInstanceOf(IdempotencyKeyConflictError);
   expect(await repo.listByCustomer(workspace, customer)).toHaveLength(1);
 });
-it('isolates reads and handles globally conflicting keys without leaking', async () => {
+it('isolates reads and permits the same key in different workspaces', async () => {
   const key = randomUUID(); await record(100, { workspaceId: other, customerId: foreign, idempotencyKey: key });
   expect(await repo.findByIdempotencyKey(workspace, key)).toBeNull();
   expect(await repo.listByCustomer(workspace, foreign)).toEqual([]);
-  await expect(record(100, { idempotencyKey: key })).rejects.toBeInstanceOf(IdempotencyKeyConflictError);
-  expect(await repo.listByCustomer(workspace, customer)).toEqual([]);
+  expect((await record(100, { idempotencyKey: key })).replayed).toBe(false);
+  expect(await repo.listByCustomer(workspace, customer)).toHaveLength(1);
   await expect(record(100, { customerId: foreign })).rejects.toBeInstanceOf(CustomerNotFoundError);
-  expect(await db.select().from(transactions)).toHaveLength(1);
+  expect(await db.select().from(transactions)).toHaveLength(2);
 });
 it('maps unique violation after rollback and allows subsequent reads', async () => {
   const first = await record(100);
@@ -62,7 +69,50 @@ it('rejects excess repayments and serializes concurrent repayments', async () =>
 it('round trips the maximum amount and rejects unsafe balances', async () => {
   await record(MAX_AMOUNT_PAISE);
   expect((await repo.listByCustomer(workspace, customer))[0].amountPaise).toBe(MAX_AMOUNT_PAISE);
-  await db.insert(transactions).values({ customerId: customer, type: 'CREDIT', amountPaise: BigInt(Number.MAX_SAFE_INTEGER - MAX_AMOUNT_PAISE), idempotencyKey: randomUUID() });
+  await db.insert(transactions).values({ workspaceId: workspace, customerId: customer, type: 'CREDIT', amountPaise: BigInt(Number.MAX_SAFE_INTEGER - MAX_AMOUNT_PAISE), idempotencyKey: randomUUID() });
   await expect(record(1)).rejects.toBeInstanceOf(BalanceLimitExceededError);
   expect(await repo.listByCustomer(workspace, customer)).toHaveLength(2);
+});
+
+const entry = (amountPaise = 1) => ({ id: randomUUID(), customerId: customer, type: 'CREDIT' as const, amountPaise, idempotencyKey: randomUUID(), createdAt: new Date() });
+
+it('rejects invalid amounts before issuing any database query', async () => {
+  for (const amount of [1.5, NaN, Infinity, 0, -1, Number.MAX_SAFE_INTEGER + 1, MAX_AMOUNT_PAISE + 1]) {
+    queries.length = 0;
+    await expect(repo.insertTransaction(workspace, entry(amount))).rejects.toBeInstanceOf(RangeError);
+    expect(queries).toEqual([]);
+  }
+});
+it('enforces customer ownership at the adapter boundary', async () => {
+  await expect(repo.insertTransaction(workspace, { ...entry(), customerId: foreign })).rejects.toBeInstanceOf(CustomerNotFoundError);
+  expect(await db.select().from(transactions)).toHaveLength(0);
+});
+it('enforces both balance limits at the adapter boundary', async () => {
+  await repo.insertTransaction(workspace, entry(100));
+  await expect(repo.insertTransaction(workspace, { ...entry(101), type: 'REPAYMENT' })).rejects.toBeInstanceOf(RepaymentExceedsBalanceError);
+  await db.insert(transactions).values({ workspaceId: workspace, customerId: customer, type: 'CREDIT', amountPaise: BigInt(Number.MAX_SAFE_INTEGER - 100), idempotencyKey: randomUUID() });
+  await expect(repo.insertTransaction(workspace, entry())).rejects.toBeInstanceOf(BalanceLimitExceededError);
+  expect(await repo.listByCustomer(workspace, customer)).toHaveLength(2);
+});
+it('propagates primary key violations, rolls back, and releases the lock', async () => {
+  const first = entry(); await repo.insertTransaction(workspace, first);
+  const duplicate = { ...entry(), id: first.id };
+  const error = await repo.insertTransaction(workspace, duplicate).catch(e => e);
+  expect(error).toBeInstanceOf(Error);
+  expect(error).not.toBeInstanceOf(UniqueIdempotencyKeyError);
+  expect((error as { cause?: { code?: string; constraint?: string } }).cause).toMatchObject({ code: '23505', constraint: 'transactions_pkey' });
+  expect(await repo.findByIdempotencyKey(workspace, duplicate.idempotencyKey)).toBeNull();
+  await repo.insertTransaction(workspace, entry());
+  expect(await repo.listByCustomer(workspace, customer)).toHaveLength(2);
+});
+it('locks ownership before reading balance and inserting', async () => {
+  queries.length = 0;
+  await repo.insertTransaction(workspace, entry());
+  // This guards SQL ordering against regressions; real concurrency needs the two-connection test above.
+  const lock = queries.findIndex(q => q.includes('from "customers"') && q.includes('for update'));
+  const balance = queries.findIndex(q => q.includes('sum('));
+  const insert = queries.findIndex(q => q.includes('insert into "transactions"'));
+  expect(lock).toBeGreaterThanOrEqual(0);
+  expect(balance).toBeGreaterThan(lock);
+  expect(insert).toBeGreaterThan(balance);
 });
