@@ -9,6 +9,7 @@ const FAILURES = ['rate_limited', 'timeout', 'network', 'invalid_output', 'unaut
 const script: Script = {
   'Ramesh ko 450 rupaye udhaar diya': { intent: 'record_credit', customer_name: 'Ramesh', amount_paise: 45000, language: 'hi-IN' },
   'haan': { intent: 'confirm_transaction', language: 'hi-IN' },
+  'cancel': { intent: 'cancel_transaction', language: 'hi-IN' },
   '!!!': { intent: 'record_credit', customer_name: '!!!', amount_paise: 5000, language: 'hi-IN' },
   'Mohan ko 100 rupaye diye': { intent: 'record_credit', customer_name: 'Mohan', amount_paise: 10000, language: 'hi-IN' },
   'Ramesh ka balance kya hai': { intent: 'get_balance', customer_name: 'Ramesh', language: 'hi-IN' },
@@ -63,6 +64,46 @@ describe('unspeakable names', () => {
 });
 
 describe('uncertain and failed commits', () => {
+  it('does not acknowledge cancellation while an earlier commit can still complete', async () => {
+    let release!: () => void;
+    let entered!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    h.configure({ wrapStore: store => ({ ...store, commitCredit: async input => {
+      entered(); await gate; return store.commitCredit(input);
+    } }) });
+    try {
+      const { v, id, version, workspaceId, before } = await drafted();
+      const pending = v.turn(id, version, 'haan');
+      await started;
+      const current = await v.session(id);
+      const cancelled = await v.turn(id, current.body.version, 'cancel');
+      expect(cancelled.body.state).not.toBe('Cancelled');
+      expect(cancelled.body.reply.key).not.toBe('cancelled');
+      release();
+      await pending;
+      expect(await rowsFor(workspaceId)).toHaveLength(before + 1);
+      const recovery = await v.session(id);
+      expect(recovery.body.state).not.toBe('Cancelled');
+    } finally { release(); reset(); }
+  });
+
+  it('resumes customer resolution after a transient lookup failure', async () => {
+    let fail = true;
+    h.configure({ wrapStore: store => ({ ...store, listCustomers: async ws => {
+      if (fail) { fail = false; throw new Error('temporary'); }
+      return store.listCustomers(ws);
+    } }) });
+    try {
+      const v = new Visitor();
+      const started = await v.start('hi-IN');
+      expect((await v.turn(started.body.sessionId, started.body.version, 'Ramesh ko 450 rupaye udhaar diya')).status).toBe(500);
+      const current = await v.session(started.body.sessionId);
+      const recovered = await v.turn(started.body.sessionId, current.body.version, 'haan');
+      expect(recovered.body).toMatchObject({ state: 'AwaitingConfirmation', reply: { key: 'readback' } });
+    } finally { reset(); }
+  });
+
   it('reports a committed row verified after an error that followed the write', async () => {
     let armed = true;
     h.configure({ wrapStore: store => ({ ...store, commitCredit: async input => {

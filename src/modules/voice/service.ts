@@ -233,6 +233,19 @@ export function createVoiceService(deps: VoiceServiceDeps) {
       if (CLOSED.includes(loaded.state)) throw new VoiceError('session_closed');
       if (!isUnresolved(loaded) && now >= loaded.expiresAt) throw new VoiceError('session_expired');
 
+      // A process can stop after persisting Processing but before its read-only effect completes.
+      // Resume that effect before interpreting another utterance; the caller must hear a fresh readback.
+      if (loaded.state === 'Processing') {
+        const ctx: Ctx = { session: loaded, reply: null, listen: false, balance: null, autoRetries: 0 };
+        if (loaded.resolvingName) {
+          await runAsync(ctx, { type: 'ResolveCustomer', name: loaded.resolvingName });
+        } else if (loaded.balanceCustomerId) {
+          await runAsync(ctx, { type: 'GetBalance', customerId: loaded.balanceCustomerId });
+        }
+        const reply = ctx.reply ?? renderSpeech('repeat_request', {}, languageOf(ctx.session));
+        return view(ctx.session, { transcript: input.transcript, reply, listen: ctx.listen, balance: ctx.balance, speak: true });
+      }
+
       const parsed = await parse(loaded, input.transcript);
       if (!parsed.ok) {
         return view(loaded, { transcript: input.transcript, reply: renderSpeech('repeat_request', {}, languageOf(loaded)), listen: true, speak: true });

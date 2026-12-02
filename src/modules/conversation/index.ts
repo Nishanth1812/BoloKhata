@@ -150,15 +150,6 @@ function handleCustomer(c: Context, event: Extract<Event, { type: 'CustomerResol
 }
 function handleIntent(c: Context, value: unknown) {
   const s = c.session;
-  if (s.state === 'Error' && s.commitStatus === 'not_found') {
-    const parsed = parseIntent(value);
-    if (parsed.ok && parsed.intent.intent === 'cancel_transaction') {
-      c.session = resetTransient(s);
-      change(c, 'Cancelled');
-      say(c, 'cancelled');
-    }
-    return;
-  }
   if (['Idle', 'Saving', 'Completed', 'Cancelled', 'Error'].includes(s.state)) return;
   const parsed = parseIntent(value);
   if (!parsed.ok) {
