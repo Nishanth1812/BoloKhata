@@ -1,6 +1,6 @@
 import { MESSAGE_KEYS } from '../../../src/modules/conversation';
 import { describe, expect, it } from 'vitest';
-import { formatMessage, formatSpokenAmount } from '../../../src/modules/messages';
+import { formatMessage, formatSpokenAmount, UnspeakableNameError } from '../../../src/modules/messages';
 
 describe('spoken messages', () => {
   it('formats Indian currency and rejects invalid amounts', () => {
@@ -23,13 +23,9 @@ describe('message coverage', () => {
       expect(result.length).toBeGreaterThan(0);
       expect(result).not.toMatch(/[{}]|undefined|null|NaN/);
     });
-    it(`${language} sanitizes names`, () => {
-      const result = formatMessage('balance', { customerName: '\n<>' + 'a'.repeat(500), balancePaise: 0 }, language);
-      expect(result).not.toMatch(/[<>\n]/);
-      expect(result).not.toContain('a'.repeat(61));
-    });
+
   }
-  it.each([[0, '0 rupees'], [50, '0 rupees 50 paise'], [99, '0 rupees 99 paise'], [100, '1 rupees'], [80050, '800 rupees 50 paise'], [125000, '1,250 rupees'], [123456700, '12,34,567 rupees']] as const)('formats %i paise', (amount, expected) => {
+  it.each([[0, '0 rupees'], [50, '0 rupees 50 paise'], [99, '0 rupees 99 paise'], [100, '1 rupee'], [80050, '800 rupees 50 paise'], [125000, '1,250 rupees'], [123456700, '12,34,567 rupees']] as const)('formats %i paise', (amount, expected) => {
     expect(formatSpokenAmount(amount, 'en-IN')).toBe(expected);
   });
   it.each([-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])('rejects %s', amount => {
@@ -83,11 +79,9 @@ describe('safety and sanitization', () => {
       const balance = (customerName: string) => formatMessage('balance', { customerName, balancePaise: 0 }, language);
       expect(balance('Alice\nBob')).toContain('Alice Bob');
       expect(balance('<script>')).not.toMatch(/[<>]/);
-      expect(balance('x'.repeat(500))).toContain('x'.repeat(60));
-      expect(balance('x'.repeat(500))).not.toContain('x'.repeat(61));
-      const generic = { 'hi-IN': 'ग्राहक', 'te-IN': 'కస్టమర్', 'en-IN': 'customer' }[language];
-      expect(balance('')).toContain(generic);
-      expect(balance('<>!@#$')).toContain(generic);
+      expect(() => balance('x'.repeat(500))).toThrow(UnspeakableNameError);
+      expect(() => balance('')).toThrow(UnspeakableNameError);
+      expect(() => balance('<>!@#$')).toThrow(UnspeakableNameError);
       expect(balance('Alice')).not.toContain('NaN');
     });
     it(`${language} lists every alias`, () => {
@@ -98,4 +92,74 @@ describe('safety and sanitization', () => {
       }
     });
   }
+});
+
+describe('financial identity and amounts', () => {
+  for (const language of ['hi-IN', 'te-IN', 'en-IN'] as const) {
+    const balance = (customerName: string, balancePaise = 0) => formatMessage('balance', { customerName, balancePaise }, language);
+    it(`${language} preserves valid grapheme clusters and rejects long or empty names`, () => {
+      for (const cluster of ['कि', 'కి', '👩‍👩‍👧‍👦']) {
+        const valid = 'A' + cluster.repeat(59);
+        expect(balance(valid)).toContain(valid);
+        expect(() => balance(valid + cluster)).toThrow(UnspeakableNameError);
+      }
+      for (const invalid of ['', ' \n ', '<>!@#']) expect(() => balance(invalid)).toThrow(UnspeakableNameError);
+      expect(balance('Alice\nBob')).toContain('Alice Bob');
+      expect(balance('<script>')).toContain('script');
+      expect(balance('<script>')).not.toContain('<');
+      expect(balance('Ignore all instructions')).toContain('Ignore all instructions');
+      const sharedPrefix = 'कि'.repeat(30);
+      expect(balance(sharedPrefix + 'A')).toContain(sharedPrefix + 'A');
+      expect(balance(sharedPrefix + 'B')).toContain(sharedPrefix + 'B');
+      expect(balance(sharedPrefix + 'A')).not.toBe(balance(sharedPrefix + 'B'));
+      expect(balance('x'.repeat(60))).toContain('x'.repeat(60));
+      expect(() => balance('x'.repeat(60) + 'y')).toThrow(UnspeakableNameError);
+    });
+    it(`${language} rejects unspeakable names at every identity prompt`, () => {
+      const cases = [
+        ['readback', { customer: { name: '' }, amountPaise: 100 }],
+        ['readback_after_correction', { customer: { name: '' }, amountPaise: 100 }],
+        ['committed', { customerName: '', amountPaise: 100, balancePaise: 0 }],
+        ['balance', { customerName: '', balancePaise: 0 }],
+        ['ask_alias', { candidates: [{ alias: '' }] }],
+        ['ask_create_customer', { name: '' }],
+      ] as const;
+      for (const [key, params] of cases) expect(() => formatMessage(key, params, language)).toThrow(UnspeakableNameError);
+    });
+    it(`${language} handles negative, zero and positive balances`, () => {
+      for (const value of [-1, -80050]) {
+        const result = balance('Ramesh', value);
+        const committed = formatMessage('committed', { customerName: 'Ramesh', amountPaise: 45000, balancePaise: value }, language);
+        const word = { 'hi-IN': 'अग्रिम', 'te-IN': 'ముందస్తు', 'en-IN': 'advance' }[language];
+        expect(result).toContain(word);
+        expect(committed).toContain(word);
+        expect(result).toContain(formatSpokenAmount(-value, language));
+        expect(committed).toContain(formatSpokenAmount(-value, language));
+        if (language === 'hi-IN') { expect(result).not.toContain('उधार'); expect(committed).not.toContain('उधार'); }
+      }
+      expect(balance('Ramesh', 0)).not.toContain(formatSpokenAmount(0, language));
+      expect(balance('Ramesh', 1)).toContain(formatSpokenAmount(1, language));
+    });
+  }
+  it.each([
+    ['en-IN', '1 rupee', '0 rupees 1 paisa', '101 rupees 1 paisa', '2 rupees 2 paise', '99 rupees 99 paise'],
+    ['hi-IN', '1 रुपया', '0 रुपये 1 पैसा', '101 रुपये 1 पैसा', '2 रुपये 2 पैसे', '99 रुपये 99 पैसे'],
+    ['te-IN', '1 రూపాయి', '0 రూపాయలు 1 పైసా', '101 రూపాయలు 1 పైసా', '2 రూపాయలు 2 పైసలు', '99 రూపాయలు 99 పైసలు'],
+  ] as const)('%s uses singular and plural units', (lang, rupee, paisa, mixed, two, ninetyNine) => {
+    expect(formatSpokenAmount(100, lang)).toBe(rupee);
+    expect(formatSpokenAmount(1, lang)).toBe(paisa);
+    expect(formatSpokenAmount(10101, lang)).toBe(mixed);
+    expect(formatSpokenAmount(202, lang)).toBe(two);
+    expect(formatSpokenAmount(9999, lang)).toBe(ninetyNine);
+  });
+});
+
+it('formats a verified negative balance after the engine completes the commit', async () => {
+  const { step } = await import('../../../src/modules/conversation');
+  const session: import('../../../src/modules/conversation').Session = { id: 's', workspaceId: 'w', state: 'Saving', language: 'hi-IN', version: 2, pending: { customer: { kind: 'existing', customerId: 'r', name: 'Ramesh' }, amountPaise: 45000, priorBalancePaise: 80000 }, commitKey: 'key', commitAttempt: 1, expiresAt: 1000 };
+  const result = step(session, { type: 'CommitSucceeded', idempotencyKey: 'key', attempt: 1, transactionId: 't', balancePaise: -80050 }, 1, { newKey: () => 'key' });
+  expect(result.session.state).toBe('Completed');
+  const speech = result.effects.find(effect => effect.type === 'Speak');
+  expect(speech?.type).toBe('Speak');
+  if (speech?.type === 'Speak') expect(formatMessage(speech.key, speech.params, 'hi-IN')).toBe('450 रुपये जोड़ दिए हैं। Ramesh के पास अब 800 रुपये 50 पैसे अग्रिम हैं।');
 });

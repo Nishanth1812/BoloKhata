@@ -22,7 +22,7 @@ Placeholders in braces represent sanitized names, formatted amounts, or aliases.
 - commit_failed: `कुछ भी सेव नहीं हुआ। कृपया फिर से कोशिश करें।` — Check loanword सेव.
 - commit_uncertain_retrying: `पता नहीं सेव हुआ या नहीं। दोबारा दर्ज होने से बचाने के लिए फिर कोशिश करने से पहले जांच करूंगा।` — Check gender, loanword, and clarity.
 - session_expired: `सत्र समाप्त हो गया। फिर शुरू करने के लिए माइक्रोफोन दबाएं।` — Check सत्र and माइक्रोफोन.
-- amount units: `{rupees} रुपये {paise} पैसे` (paise omitted when zero) — Check singular and fractional agreement.
+- amount units: `{rupees} रुपया/रुपये {paise} पैसा/पैसे` (paise omitted when zero) — Check singular and fractional agreement.
 
 ## Telugu
 
@@ -44,4 +44,16 @@ Placeholders in braces represent sanitized names, formatted amounts, or aliases.
 - commit_failed: `ఏమీ సేవ్ కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.` — Check loanword సేవ్.
 - commit_uncertain_retrying: `సేవ్ అయిందో లేదో తెలియదు. రెండుసార్లు నమోదు కాకుండా మళ్లీ ప్రయత్నించే ముందు తనిఖీ చేస్తాను.` — Check loanword, clarity and word order.
 - session_expired: `సమయం ముగిసింది. మళ్లీ మొదలుపెట్టడానికి మైక్రోఫోన్ నొక్కండి.` — Check whether సమయం expresses session expiry.
-- amount units: `{rupees} రూపాయలు {paise} పైసలు` (paise omitted when zero) — Check singular and fractional agreement.
+- amount units: `{rupees} రూపాయి/రూపాయలు {paise} పైసా/పైసలు` (paise omitted when zero) — Check singular and fractional agreement.
+
+## New and changed strings — needs native review
+
+- NEW, Hindi committed advance: `{amount} जोड़ दिए हैं। {name} के पास अब {balance} अग्रिम हैं।` — Check अग्रिम, number agreement and word order.
+- NEW, Hindi balance advance: `{name} के पास {balance} अग्रिम हैं।` — Check अग्रिम and number agreement.
+- NEW, Telugu committed advance: `{amount} చేర్చాను. {name} వద్ద ఇప్పుడు {balance} ముందస్తు మొత్తం ఉంది.` — Check ముందస్తు మొత్తం and word order.
+- NEW, Telugu balance advance: `{name} వద్ద {balance} ముందస్తు మొత్తం ఉంది.` — Check possessive wording.
+- NEW, English committed advance: `Added {amount}. {name} now has an advance of {balance}.` — Check whether “advance” is clear.
+- NEW, English balance advance: `{name} has an advance of {balance}.` — Check whether “advance” is clear.
+- CHANGED, Hindi units: `1 रुपया`, `{N} रुपये`, `1 पैसा`, `{N} पैसे` — Check singular and plural agreement.
+- CHANGED, Telugu units: `1 రూపాయి`, `{N} రూపాయలు`, `1 పైసా`, `{N} పైసలు` — Check singular and plural agreement.
+- CHANGED, English units: `1 rupee`, `{N} rupees`, `1 paisa`, `{N} paise` — Check singular and plural agreement.
