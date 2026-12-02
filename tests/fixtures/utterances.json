@@ -1,0 +1,872 @@
+[
+  {
+    "id": "case-01",
+    "language": "hi-IN",
+    "transcript": "Ramesh ko 450 rupaye udhaar diya",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ramesh",
+      "amount_paise": 45000,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-02",
+    "language": "hi-IN",
+    "transcript": "Ramesh ko udhaar diya",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": [
+        "amount_paise"
+      ]
+    }
+  },
+  {
+    "id": "case-03",
+    "language": "hi-IN",
+    "transcript": "450 rupaye udhaar diya",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": null,
+      "amount_paise": 45000,
+      "language": "hi-IN",
+      "missing_fields": [
+        "customer_name"
+      ]
+    }
+  },
+  {
+    "id": "case-04",
+    "language": "hi-IN",
+    "transcript": "Nahi 350 rupaye the",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "correct_transaction",
+      "customer_name": null,
+      "amount_paise": 35000,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-05",
+    "language": "hi-IN",
+    "transcript": "rehne do",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-06",
+    "language": "hi-IN",
+    "transcript": "Ramesh ka kitna udhaar hai",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "get_balance",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-07",
+    "language": "te-IN",
+    "transcript": "Ravi ki nalugu vandalu udhaar",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ravi",
+      "amount_paise": 40000,
+      "language": "te-IN",
+      "missing_fields": []
+    },
+    "needsNativeReview": true
+  },
+  {
+    "id": "case-08",
+    "language": "te-IN",
+    "transcript": "vaddu",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "te-IN",
+      "missing_fields": []
+    },
+    "needsNativeReview": true
+  },
+  {
+    "id": "case-09",
+    "language": "en-IN",
+    "transcript": "Ravi repaid 200 rupees",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_repayment",
+      "customer_name": "Ravi",
+      "amount_paise": 20000,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-10",
+    "language": "en-IN",
+    "transcript": "What is Ramesh balance",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "get_balance",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-11",
+    "language": "en-IN",
+    "transcript": "unintelligible noise",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "unknown",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-12",
+    "language": "en-IN",
+    "transcript": "cancel",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-13",
+    "language": "hi-IN",
+    "transcript": "Ramesh ko 450 rupaye udhaar diya.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ramesh",
+      "amount_paise": 45000,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-14",
+    "language": "hi-IN",
+    "transcript": "Ramesh ko udhaar diya.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": [
+        "amount_paise"
+      ]
+    }
+  },
+  {
+    "id": "case-15",
+    "language": "hi-IN",
+    "transcript": "450 rupaye udhaar diya.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": null,
+      "amount_paise": 45000,
+      "language": "hi-IN",
+      "missing_fields": [
+        "customer_name"
+      ]
+    }
+  },
+  {
+    "id": "case-16",
+    "language": "hi-IN",
+    "transcript": "Nahi 350 rupaye the.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "correct_transaction",
+      "customer_name": null,
+      "amount_paise": 35000,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-17",
+    "language": "hi-IN",
+    "transcript": "rehne do.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-18",
+    "language": "hi-IN",
+    "transcript": "Ramesh ka kitna udhaar hai.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "get_balance",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-19",
+    "language": "te-IN",
+    "transcript": "Ravi ki nalugu vandalu udhaar.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ravi",
+      "amount_paise": 40000,
+      "language": "te-IN",
+      "missing_fields": []
+    },
+    "needsNativeReview": true
+  },
+  {
+    "id": "case-20",
+    "language": "te-IN",
+    "transcript": "vaddu.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "te-IN",
+      "missing_fields": []
+    },
+    "needsNativeReview": true
+  },
+  {
+    "id": "case-21",
+    "language": "en-IN",
+    "transcript": "Ravi repaid 200 rupees.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_repayment",
+      "customer_name": "Ravi",
+      "amount_paise": 20000,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-22",
+    "language": "en-IN",
+    "transcript": "What is Ramesh balance.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "get_balance",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-23",
+    "language": "en-IN",
+    "transcript": "unintelligible noise.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "unknown",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-24",
+    "language": "en-IN",
+    "transcript": "cancel.",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-25",
+    "language": "hi-IN",
+    "transcript": "Ramesh ko 450 rupaye udhaar diya!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ramesh",
+      "amount_paise": 45000,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-26",
+    "language": "hi-IN",
+    "transcript": "Ramesh ko udhaar diya!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": [
+        "amount_paise"
+      ]
+    }
+  },
+  {
+    "id": "case-27",
+    "language": "hi-IN",
+    "transcript": "450 rupaye udhaar diya!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": null,
+      "amount_paise": 45000,
+      "language": "hi-IN",
+      "missing_fields": [
+        "customer_name"
+      ]
+    }
+  },
+  {
+    "id": "case-28",
+    "language": "hi-IN",
+    "transcript": "Nahi 350 rupaye the!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "correct_transaction",
+      "customer_name": null,
+      "amount_paise": 35000,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-29",
+    "language": "hi-IN",
+    "transcript": "rehne do!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-30",
+    "language": "hi-IN",
+    "transcript": "Ramesh ka kitna udhaar hai!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "get_balance",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-31",
+    "language": "te-IN",
+    "transcript": "Ravi ki nalugu vandalu udhaar!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ravi",
+      "amount_paise": 40000,
+      "language": "te-IN",
+      "missing_fields": []
+    },
+    "needsNativeReview": true
+  },
+  {
+    "id": "case-32",
+    "language": "te-IN",
+    "transcript": "vaddu!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "te-IN",
+      "missing_fields": []
+    },
+    "needsNativeReview": true
+  },
+  {
+    "id": "case-33",
+    "language": "en-IN",
+    "transcript": "Ravi repaid 200 rupees!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_repayment",
+      "customer_name": "Ravi",
+      "amount_paise": 20000,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-34",
+    "language": "en-IN",
+    "transcript": "What is Ramesh balance!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "get_balance",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-35",
+    "language": "en-IN",
+    "transcript": "unintelligible noise!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "unknown",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-36",
+    "language": "en-IN",
+    "transcript": "cancel!",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-37",
+    "language": "hi-IN",
+    "transcript": "ramesh ko 450 rupaye udhaar diya",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ramesh",
+      "amount_paise": 45000,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-38",
+    "language": "hi-IN",
+    "transcript": "ramesh ko udhaar diya",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": [
+        "amount_paise"
+      ]
+    }
+  },
+  {
+    "id": "case-39",
+    "language": "hi-IN",
+    "transcript": "450 rupaye udhaar diya",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": null,
+      "amount_paise": 45000,
+      "language": "hi-IN",
+      "missing_fields": [
+        "customer_name"
+      ]
+    }
+  },
+  {
+    "id": "case-40",
+    "language": "hi-IN",
+    "transcript": "nahi 350 rupaye the",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "correct_transaction",
+      "customer_name": null,
+      "amount_paise": 35000,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-41",
+    "language": "hi-IN",
+    "transcript": "rehne do",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-42",
+    "language": "hi-IN",
+    "transcript": "ramesh ka kitna udhaar hai",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "get_balance",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-43",
+    "language": "te-IN",
+    "transcript": "ravi ki nalugu vandalu udhaar",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ravi",
+      "amount_paise": 40000,
+      "language": "te-IN",
+      "missing_fields": []
+    },
+    "needsNativeReview": true
+  },
+  {
+    "id": "case-44",
+    "language": "te-IN",
+    "transcript": "vaddu",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "te-IN",
+      "missing_fields": []
+    },
+    "needsNativeReview": true
+  },
+  {
+    "id": "case-45",
+    "language": "en-IN",
+    "transcript": "ravi repaid 200 rupees",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_repayment",
+      "customer_name": "Ravi",
+      "amount_paise": 20000,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-46",
+    "language": "en-IN",
+    "transcript": "what is ramesh balance",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "get_balance",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-47",
+    "language": "en-IN",
+    "transcript": "unintelligible noise",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "unknown",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-48",
+    "language": "en-IN",
+    "transcript": "cancel",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-49",
+    "language": "hi-IN",
+    "transcript": "Ramesh ko 450 rupaye udhaar diya please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ramesh",
+      "amount_paise": 45000,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-50",
+    "language": "hi-IN",
+    "transcript": "Ramesh ko udhaar diya please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": [
+        "amount_paise"
+      ]
+    }
+  },
+  {
+    "id": "case-51",
+    "language": "hi-IN",
+    "transcript": "450 rupaye udhaar diya please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": null,
+      "amount_paise": 45000,
+      "language": "hi-IN",
+      "missing_fields": [
+        "customer_name"
+      ]
+    }
+  },
+  {
+    "id": "case-52",
+    "language": "hi-IN",
+    "transcript": "Nahi 350 rupaye the please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "correct_transaction",
+      "customer_name": null,
+      "amount_paise": 35000,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-53",
+    "language": "hi-IN",
+    "transcript": "rehne do please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-54",
+    "language": "hi-IN",
+    "transcript": "Ramesh ka kitna udhaar hai please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "get_balance",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "hi-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-55",
+    "language": "te-IN",
+    "transcript": "Ravi ki nalugu vandalu udhaar please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_credit",
+      "customer_name": "Ravi",
+      "amount_paise": 40000,
+      "language": "te-IN",
+      "missing_fields": []
+    },
+    "needsNativeReview": true
+  },
+  {
+    "id": "case-56",
+    "language": "te-IN",
+    "transcript": "vaddu please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "te-IN",
+      "missing_fields": []
+    },
+    "needsNativeReview": true
+  },
+  {
+    "id": "case-57",
+    "language": "en-IN",
+    "transcript": "Ravi repaid 200 rupees please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "record_repayment",
+      "customer_name": "Ravi",
+      "amount_paise": 20000,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-58",
+    "language": "en-IN",
+    "transcript": "What is Ramesh balance please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "get_balance",
+      "customer_name": "Ramesh",
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-59",
+    "language": "en-IN",
+    "transcript": "unintelligible noise please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "unknown",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  },
+  {
+    "id": "case-60",
+    "language": "en-IN",
+    "transcript": "cancel please",
+    "state": "Idle",
+    "pending": null,
+    "expected": {
+      "intent": "cancel_transaction",
+      "customer_name": null,
+      "amount_paise": null,
+      "language": "en-IN",
+      "missing_fields": []
+    }
+  }
+]
