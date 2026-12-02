@@ -18,7 +18,7 @@ describe('conversation', () => {
     const d = driver(); d.draft(); expect(keys(d.effects)).toContain('readback');
     expect(commits(d.user(intent('confirm_transaction')))).toHaveLength(1);
     expect(commits(d.user(intent('confirm_transaction')))).toHaveLength(0);
-    expect(keys(d.send({ type: 'CommitSucceeded', idempotencyKey: d.session.commitKey!, transactionId: 't', balancePaise: 125000 }))).toContain('committed');
+    expect(keys(d.send({ type: 'CommitSucceeded', idempotencyKey: d.session.commitKey!, attempt: d.session.commitAttempt!, transactionId: 't', balancePaise: 125000 }))).toContain('committed');
     expect(commits(d.user(intent('confirm_transaction')))).toHaveLength(0);
   });
   it('requires a fresh confirmation and key after correction', () => {
@@ -52,9 +52,9 @@ describe('conversation', () => {
   });
   it('retries uncertain and failed writes with the same key', () => {
     const d = driver(); d.draft(); const first = commits(d.user(intent('confirm_transaction')))[0];
-    expect(keys(d.send({ type: 'CommitUncertain', idempotencyKey: d.session.commitKey! }))).not.toContain('committed');
-    expect(commits(d.send({ type: 'Retry', version: d.session.version }))[0]).toEqual(first);
-    d.send({ type: 'CommitFailed', idempotencyKey: d.session.commitKey! }); expect(commits(d.send({ type: 'Retry', version: d.session.version }))[0]).toEqual(first);
+    expect(keys(d.send({ type: 'CommitUncertain', idempotencyKey: d.session.commitKey!, attempt: d.session.commitAttempt! }))).not.toContain('committed');
+    expect(commits(d.send({ type: 'Retry', version: d.session.version }))[0]).toMatchObject({ ...first, attempt: d.session.commitAttempt });
+    d.send({ type: 'CommitFailed', idempotencyKey: d.session.commitKey!, attempt: d.session.commitAttempt! }); expect(commits(d.send({ type: 'Retry', version: d.session.version }))[0]).toMatchObject({ ...first, attempt: d.session.commitAttempt });
   });
   it('reads balances without creating a draft', () => {
     const d = driver(); d.user(intent('get_balance', 'Ramesh')); expect(d.found()).toContainEqual({ type: 'GetBalance', customerId: 'r' }); expect(d.session.pending).toBeNull(); expect(keys(d.send({ type: 'BalanceResult', version: d.session.version, customerId: 'r', balancePaise: 80000 }))).toEqual(['balance']);
@@ -75,10 +75,10 @@ it('preserves confirmation and retry invariants across 2000 seeded event sequenc
       const before = d.session; const choice = random(10); let effects: Effect[];
       if (choice === 0) effects = d.user(intent('confirm_transaction'));
       else if (choice === 1) effects = d.user(intent('correct_transaction', null, 100 + random(900)));
-      else if (choice === 2) effects = d.send({ type: 'CommitUncertain', idempotencyKey: before.commitKey ?? 'wrong' });
-      else if (choice === 3) effects = d.send({ type: 'CommitFailed', idempotencyKey: before.commitKey ?? 'wrong' });
+      else if (choice === 2) effects = d.send({ type: 'CommitUncertain', idempotencyKey: before.commitKey ?? 'wrong', attempt: before.commitAttempt ?? 1 });
+      else if (choice === 3) effects = d.send({ type: 'CommitFailed', idempotencyKey: before.commitKey ?? 'wrong', attempt: before.commitAttempt ?? 1 });
       else if (choice === 4) effects = d.send({ type: 'Retry', version: before.version });
-      else if (choice === 5) effects = d.send({ type: 'CommitSucceeded', idempotencyKey: before.commitKey ?? 'wrong', transactionId: 't', balancePaise: 1 });
+      else if (choice === 5) effects = d.send({ type: 'CommitSucceeded', idempotencyKey: before.commitKey ?? 'wrong', attempt: before.commitAttempt ?? 1, transactionId: 't', balancePaise: 1 });
       else if (choice === 6) effects = d.user(intent('cancel_transaction'));
       else if (choice === 7) effects = d.user(intent('unknown'));
       else if (choice === 8) effects = d.send({ type: 'UserIntent', version: before.version - 1, intent: intent('confirm_transaction') });

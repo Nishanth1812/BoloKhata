@@ -16,10 +16,11 @@ export type Session = {
   pending: PendingTransaction | null; commitKey: string | null; expiresAt: number;
   operation?: 'credit' | 'balance'; resolvingName?: string; createName?: string; correction?: boolean;
   ambiguity?: { name: string; candidates: Candidate[] }; balanceCustomerId?: string;
-  commitStatus?: 'inflight' | 'retryable' | 'not_found';
+  commitStatus?: 'inflight' | 'retryable' | 'not_found'; commitAttempt?: number;
 };
 const text = z.string().min(1);
 const version = z.number().int().nonnegative();
+const attempt = z.number().int().positive().safe();
 const balance = z.number().int().safe();
 const candidate = z.object({ customerId: text, alias: text }).strict();
 const resolution = z.discriminatedUnion('type', [
@@ -33,16 +34,16 @@ export const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('Timeout') }).strict(),
   z.object({ type: z.literal('UserIntent'), version, intent: z.unknown() }).strict(),
   z.object({ type: z.literal('CustomerResolved'), version, name: text, result: resolution }).strict(),
-  z.object({ type: z.literal('CommitSucceeded'), idempotencyKey: text, transactionId: text,
+  z.object({ type: z.literal('CommitSucceeded'), idempotencyKey: text, attempt, transactionId: text,
     balancePaise: balance }).strict(),
-  z.object({ type: z.literal('CommitFailed'), idempotencyKey: text }).strict(),
-  z.object({ type: z.literal('CommitUncertain'), idempotencyKey: text }).strict(),
+  z.object({ type: z.literal('CommitFailed'), idempotencyKey: text, attempt }).strict(),
+  z.object({ type: z.literal('CommitUncertain'), idempotencyKey: text, attempt }).strict(),
   z.object({ type: z.literal('Retry'), version }).strict(),
   z.object({ type: z.literal('BalanceResult'), version, customerId: text, balancePaise: balance }).strict(),
   z.discriminatedUnion('status', [
-    z.object({ type: z.literal('CommitStatus'), idempotencyKey: text, status: z.literal('committed'),
+    z.object({ type: z.literal('CommitStatus'), idempotencyKey: text, attempt, status: z.literal('committed'),
       transactionId: text, balancePaise: balance }).strict(),
-    z.object({ type: z.literal('CommitStatus'), idempotencyKey: text, status: z.literal('not_found') }).strict(),
+    z.object({ type: z.literal('CommitStatus'), idempotencyKey: text, attempt, status: z.literal('not_found') }).strict(),
   ]),
 ]);
 export type Event = z.infer<typeof eventSchema>;
@@ -53,7 +54,7 @@ export type MessageKey = 'ask_amount' | 'ask_customer' | 'ask_alias' | 'ask_crea
 export type Effect = { type: 'Speak'; key: MessageKey; params: Record<string, unknown> } |
   { type: 'ResolveCustomer'; name: string; alias?: string; candidateCustomerIds?: string[] } |
   { type: 'CommitTransaction'; workspaceId: string; customer: Customer; transactionType: 'CREDIT';
-    amountPaise: number; idempotencyKey: string } |
+    amountPaise: number; idempotencyKey: string; attempt: number } |
   { type: 'GetBalance'; customerId: string } | { type: 'ListenAfterSpeak' };
 export type Dependencies = { newKey: () => string };
 type Context = { session: Session; effects: Effect[]; deps: Dependencies };
@@ -69,19 +70,21 @@ function change(c: Context, state: State) {
 function resetTransient(s: Session): Session {
   return { ...s, pending: null, commitKey: null, operation: undefined, resolvingName: undefined,
     createName: undefined, correction: undefined, ambiguity: undefined, balanceCustomerId: undefined,
-    commitStatus: undefined };
+    commitStatus: undefined, commitAttempt: undefined };
 }
 function buildCommitEffect(s: Session): Extract<Effect, { type: 'CommitTransaction' }> | null {
   const p = s.pending;
   if (!p?.customer || !p.amountPaise || !Number.isSafeInteger(p.amountPaise) ||
       p.amountPaise <= 0 || p.amountPaise > MAX_AMOUNT_PAISE || !s.commitKey) return null;
   return { type: 'CommitTransaction', workspaceId: s.workspaceId, customer: p.customer,
-    transactionType: 'CREDIT', amountPaise: p.amountPaise, idempotencyKey: s.commitKey };
+    transactionType: 'CREDIT', amountPaise: p.amountPaise, idempotencyKey: s.commitKey,
+    attempt: (s.commitAttempt ?? 0) + 1 };
 }
 function commit(c: Context) {
   const effect = buildCommitEffect(c.session);
   if (!effect) return;
   c.effects.push(effect);
+  c.session.commitAttempt = effect.attempt;
   c.session.commitStatus = 'inflight';
   change(c, 'Saving');
 }
@@ -192,6 +195,7 @@ function handleIntent(c: Context, value: unknown) {
       s.pending = { ...s.pending, amountPaise: i.amount_paise ?? s.pending.amountPaise,
         ...(i.customer_name ? { customer: null, priorBalancePaise: null } : {}) };
       s.commitKey = null;
+      s.commitAttempt = undefined;
       s.correction = i.intent === 'correct_transaction';
       s.createName = undefined;
     }
@@ -206,6 +210,9 @@ function handleIntent(c: Context, value: unknown) {
 function handleCommitResult(c: Context, event: Extract<Event, { idempotencyKey: string }>) {
   const s = c.session;
   if (!['Saving', 'Error'].includes(s.state) || event.idempotencyKey !== s.commitKey) return;
+  if (event.attempt > (s.commitAttempt ?? 0)) return;
+  if (event.type !== 'CommitSucceeded' && !(event.type === 'CommitStatus' && event.status === 'committed') &&
+      event.attempt !== s.commitAttempt) return;
   if (event.type === 'CommitSucceeded' || (event.type === 'CommitStatus' && event.status === 'committed')) {
     change(c, 'Completed');
     say(c, 'committed', { transactionId: event.transactionId, balancePaise: event.balancePaise });
