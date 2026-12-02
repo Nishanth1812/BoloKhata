@@ -1,17 +1,23 @@
+/**
+ * The integration derives expectsConfirmation from the session: AwaitingConfirmation means
+ * commit; Clarification with createName means create_customer; otherwise null. Recognition
+ * must be suppressed during assistant playback. A transcript alone cannot prove who spoke.
+ */
 import { parseIntent, type Intent } from './intents';
 import { normalize } from './normalize';
 import { buildRequest, DEFAULT_MODELS, type ParserInput } from './prompt';
 
-export type ParseResult = { ok: true; intent: Intent; model: string } | { ok: false; reason: 'invalid_output' | 'rate_limited' | 'timeout' | 'network' | 'empty_transcript' | 'unauthorized' };
+export type ParseResult = { ok: true; intent: Intent; model: string } | { ok: false; reason: 'invalid_output' | 'rate_limited' | 'timeout' | 'network' | 'empty_transcript' | 'transcript_too_long' | 'unauthorized' };
 export function createIntentParser(options: { apiKey: string; fetch?: typeof fetch; models?: string[]; timeoutMs?: number; now?: () => number }) {
   return { async parseUtterance(input: ParserInput): Promise<ParseResult> {
-    const transcript = input.transcript.replace(/[\x00-\x1f\x7f]/g, '').trim();
-    if (!transcript || transcript.length > 500) return { ok: false, reason: 'empty_transcript' };
-    const controller = new AbortController();
-    let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, options.timeoutMs ?? 8000);
-    try {
-      for (let attempt = 0; attempt < 2; attempt++) {
+    const transcript = input.transcript.replace(/[\p{Cc}]/gu, '').trim();
+    if (!transcript) return { ok: false, reason: 'empty_transcript' };
+    if (transcript.length > 500) return { ok: false, reason: 'transcript_too_long' };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, options.timeoutMs ?? 8000);
+      try {
         const response = await (options.fetch ?? fetch)('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${options.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(buildRequest({ ...input, transcript }, options.models ?? DEFAULT_MODELS)), signal: controller.signal });
         if (response.status === 429) return { ok: false, reason: 'rate_limited' };
         if (response.status === 401 || response.status === 403) return { ok: false, reason: 'unauthorized' };
@@ -24,12 +30,12 @@ export function createIntentParser(options: { apiKey: string; fetch?: typeof fet
         try { if (typeof content !== 'string') throw new Error(); value = JSON.parse(content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')); } catch { if (!attempt) continue; return { ok: false, reason: 'invalid_output' }; }
         const parsed = parseIntent(value);
         if (!parsed.ok) return { ok: false, reason: 'invalid_output' };
-        const intent = normalize(parsed.intent, input.state);
+        const intent = normalize(parsed.intent, { ...input, transcript });
         if (!intent) return { ok: false, reason: 'invalid_output' };
         if (options.apiKey && JSON.stringify(intent).includes(options.apiKey)) return { ok: false, reason: 'invalid_output' };
         return { ok: true, intent, model: typeof envelope.model === 'string' && !envelope.model.includes(options.apiKey) ? envelope.model : '' };
-      }
-      return { ok: false, reason: 'invalid_output' };
-    } catch { return { ok: false, reason: timedOut ? 'timeout' : 'network' }; } finally { clearTimeout(timer); }
+      } catch { return { ok: false, reason: timedOut ? 'timeout' : 'network' }; } finally { clearTimeout(timer); }
+    }
+    return { ok: false, reason: 'invalid_output' };
   } };
 }

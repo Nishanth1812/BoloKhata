@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createIntentParser } from '@/modules/intelligence/parser';
 
-const input = { transcript: 'Ramesh ko 450 rupaye udhaar diya', language: 'hi-IN' as const, state: 'Idle' };
+const input = { transcript: 'Ramesh ko 450 rupaye udhaar diya', language: 'hi-IN' as const, state: 'Idle' as const, expectsConfirmation: null };
 const intent = { intent: 'record_credit', customer_name: 'Ramesh', amount_paise: 45000, language: 'hi-IN', missing_fields: [] };
 function response(value: unknown, status = 200) { return new Response(JSON.stringify({ model: 'test', choices: [{ message: { content: typeof value === 'string' ? value : JSON.stringify(value) } }] }), { status }); }
 function setup(value: unknown) { const mock = vi.fn<typeof fetch>().mockResolvedValue(response(value)); return { mock, parser: createIntentParser({ apiKey: 'secret', fetch: mock }) }; }
@@ -20,7 +20,7 @@ describe('intent parser', () => {
   it.each([0, -1, 1.5, 100000001])('rejects invalid amount %s', async amount => { expect(await setup({ ...intent, amount_paise: amount }).parser.parseUtterance(input)).toEqual({ ok: false, reason: 'invalid_output' }); });
   it('gates confirmation', async () => { expect(await setup({ ...intent, intent: 'confirm_transaction' }).parser.parseUtterance(input)).toMatchObject({ intent: { intent: 'unknown' } }); });
   it('rejects invalid schema', async () => { expect(await setup({ ...intent, extra: true }).parser.parseUtterance(input)).toEqual({ ok: false, reason: 'invalid_output' }); });
-  it('does not call network for empty or long transcripts', async () => { const a = setup(intent); for (const transcript of [' ', 'a'.repeat(501)]) expect(await a.parser.parseUtterance({ ...input, transcript })).toEqual({ ok: false, reason: 'empty_transcript' }); expect(a.mock).not.toHaveBeenCalled(); });
+  it('does not call network for empty or long transcripts', async () => { const a = setup(intent); expect(await a.parser.parseUtterance({ ...input, transcript: ' ' })).toEqual({ ok: false, reason: 'empty_transcript' }); expect(await a.parser.parseUtterance({ ...input, transcript: 'a'.repeat(501) })).toEqual({ ok: false, reason: 'transcript_too_long' }); expect(a.mock).not.toHaveBeenCalled(); });
   it.each([[429, 'rate_limited'], [401, 'unauthorized'], [403, 'unauthorized']] as const)('maps %s', async (status, reason) => { const mock = vi.fn<typeof fetch>().mockResolvedValue(response({}, status)); expect(await createIntentParser({ apiKey: 'secret', fetch: mock }).parseUtterance(input)).toEqual({ ok: false, reason }); expect(mock).toHaveBeenCalledTimes(1); });
   it('maps network failures without exposing errors', async () => { const mock = vi.fn<typeof fetch>().mockRejectedValue(new Error('secret')); expect(await createIntentParser({ apiKey: 'secret', fetch: mock }).parseUtterance(input)).toEqual({ ok: false, reason: 'network' }); });
 });
@@ -57,7 +57,7 @@ describe('provider contract and safety', () => {
     expect(await a.parser.parseUtterance(input)).toMatchObject({ intent: { missing_fields: ['amount_paise'] } });
   });
   it('accepts confirmation in the awaiting state', async () => {
-    expect(await setup({ ...intent, intent: 'confirm_transaction' }).parser.parseUtterance({ ...input, state: 'AwaitingConfirmation' })).toMatchObject({ intent: { intent: 'confirm_transaction' } });
+    expect(await setup({ ...intent, intent: 'confirm_transaction' }).parser.parseUtterance({ ...input, transcript: 'haan', state: 'AwaitingConfirmation', expectsConfirmation: 'commit' })).toMatchObject({ intent: { intent: 'confirm_transaction' } });
   });
   it.each([{ ...intent, amount_paise: '45000' }, { ...intent, language: 3 }, { ...intent, missing_fields: undefined }])('rejects wrong or missing fields', async bad => {
     expect(await setup(bad).parser.parseUtterance(input)).toEqual({ ok: false, reason: 'invalid_output' });
@@ -75,4 +75,38 @@ describe('provider contract and safety', () => {
     const result = await createIntentParser({ apiKey: 'secret', fetch: mock }).parseUtterance(input);
     expect(JSON.stringify(result)).not.toContain('secret');
   });
+});
+
+it('uses a fresh timeout and signal for each invalid JSON attempt', async () => {
+  vi.useFakeTimers();
+  try {
+    const signals: AbortSignal[] = [];
+    const mock = vi.fn<typeof fetch>().mockImplementation((_url, init) => {
+      const signal = init!.signal!; signals.push(signal);
+      if (signals.length === 1) return new Promise(resolve => setTimeout(() => resolve(response('bad')), 70));
+      return new Promise(resolve => setTimeout(() => resolve(response(intent)), 70));
+    });
+    const promise = createIntentParser({ apiKey: 'secret', fetch: mock, timeoutMs: 100 }).parseUtterance(input);
+    await vi.advanceTimersByTimeAsync(150);
+    expect((await promise).ok).toBe(true);
+    expect(signals).toHaveLength(2); expect(signals[0]).not.toBe(signals[1]);
+    expect(signals.every(s => !s.aborted)).toBe(true);
+  } finally { vi.useRealTimers(); }
+});
+it('emits a provider-compatible schema while retaining runtime bounds', async () => {
+  const a = setup(intent); await a.parser.parseUtterance(input);
+  const schema = JSON.parse(String(a.mock.mock.calls[0][1]?.body)).response_format.json_schema.schema;
+  const keys: string[] = [];
+  function collect(x: unknown) { if (x && typeof x === 'object') for (const [key, value] of Object.entries(x)) { keys.push(key); collect(value); } }
+  collect(schema);
+  for (const key of ['$schema', 'minimum', 'exclusiveMinimum', 'maximum', 'minLength', 'maxLength']) expect(keys).not.toContain(key);
+  expect(keys).toContain('anyOf'); expect(keys).toContain('enum');
+  expect(await setup({ ...intent, amount_paise: 100000001 }).parser.parseUtterance(input)).toEqual({ ok: false, reason: 'invalid_output' });
+});
+
+it('rejects overlong grapheme names without truncating them', async () => {
+  expect(await setup({ ...intent, customer_name: 'कि'.repeat(61) }).parser.parseUtterance(input)).toEqual({ ok: false, reason: 'invalid_output' });
+});
+it('does not gate cancellation', async () => {
+  expect(await setup({ ...intent, intent: 'cancel_transaction' }).parser.parseUtterance({ ...input, transcript: 'rehne do' })).toMatchObject({ intent: { intent: 'cancel_transaction' } });
 });
