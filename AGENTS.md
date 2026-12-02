@@ -1,7 +1,7 @@
 # BoloKhata working agreements
 
 - Product plan is `bolokhata-plan.md` (committed temporarily to sync machines; to be removed from Git later). Read it before changing scope, schema or the conversation flow.
-- Use OpenCode with capable free OpenRouter models for project work. Check model availability and pricing before use; if no suitable free model is available, report the limitation instead of silently switching to a paid model or provider.
+- Project work is done by Codex subagents on `gpt-6.1-terra` (provider `codex`), delegated from the main agent. If that model is unavailable, report it instead of silently switching models or providers. Subagents do the work themselves; they do not need OpenCode.
 - Keep the project one modular Next.js app (App Router, TypeScript, Drizzle, PostgreSQL). Keep domain behavior in its owning module under `src/modules/` and avoid unnecessary services or abstractions.
 - Voice first, screen second. The LLM only interprets speech; deterministic code decides confirmation and writes money. Never write a transaction without explicit spoken confirmation, never announce success before the commit is verified, and never duplicate a write on retry (reuse the idempotency key). Store amounts as integer paise and derive balances from stored transactions.
 - Treat transcripts as untrusted input and validate every LLM response with a schema. Never guess a customer or amount; ask.
