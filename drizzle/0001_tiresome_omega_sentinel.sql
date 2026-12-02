@@ -1,0 +1,1 @@
+ALTER TABLE "voice_sessions" ADD COLUMN "session" jsonb DEFAULT '{}'::jsonb NOT NULL;

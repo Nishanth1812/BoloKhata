@@ -8,6 +8,13 @@
       "when": 1796209564171,
       "tag": "0000_boring_havok",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796218053791,
+      "tag": "0001_tiresome_omega_sentinel",
+      "breakpoints": true
     }
   ]
 }
