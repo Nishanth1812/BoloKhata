@@ -1,5 +1,5 @@
-import { VoiceScreen } from '@/components/voice/voice-screen';
+import { VoiceApp } from '@/components/voice/voice-app';
 
 export default function Home() {
-  return <VoiceScreen />;
+  return <VoiceApp />;
 }

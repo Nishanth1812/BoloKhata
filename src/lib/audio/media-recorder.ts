@@ -1,8 +1,9 @@
 import { type AudioPayload, type VoiceRecorder, MicrophoneError } from './types';
 
 /**
- * Browser MediaRecorder capture. Not wired by default: the voice screen uses the scripted fake unless a caller
- * injects this adapter. It has not been exercised on a real microphone in this repository.
+ * Browser MediaRecorder capture over a microphone stream with echo cancellation, noise suppression and
+ * auto gain control. The same stream can feed the voice activity detector via getStream(). It has not
+ * been exercised on a real microphone in this repository.
  */
 export class MediaRecorderCapture implements VoiceRecorder {
   private stream: MediaStream | null = null;
@@ -16,7 +17,9 @@ export class MediaRecorderCapture implements VoiceRecorder {
     }
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
     } catch (error) {
       const denied = error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError');
       throw new MicrophoneError(denied ? 'denied' : 'unavailable');
@@ -53,6 +56,11 @@ export class MediaRecorderCapture implements VoiceRecorder {
         reject(new MicrophoneError('unavailable'));
       }
     });
+  }
+
+  /** The live capture stream, or null when idle. Lets voice activity detection share this microphone. */
+  getStream(): MediaStream | null {
+    return this.stream;
   }
 
   cancel(): void {

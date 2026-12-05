@@ -21,10 +21,32 @@ export interface VoiceSpeech {
 /** Plays synthesized reply audio. Rejects if playback fails. */
 export interface VoicePlayer {
   play(audio: AudioPayload): Promise<void>;
+  /**
+   * Speaks reply text with the device voice. Used only when the server sent no audio for a reply.
+   * Optional so scripted fakes can stay audio-only; the browser player implements it.
+   */
+  speak?(text: string, language: Language): Promise<void>;
   stop(): void;
 }
 
-export type VoiceAdapters = { recorder: VoiceRecorder; speech: VoiceSpeech; player: VoicePlayer };
+export type VadCallbacks = {
+  onSpeechStart: () => void;
+  onSpeechEnd: () => void;
+};
+
+/**
+ * Detects when the user stops speaking so a capture can end hands-free. Implementations must not
+ * invoke callbacks while stopped, so the microphone stays quiet during assistant playback.
+ */
+export interface VoiceActivityDetector {
+  start(callbacks: VadCallbacks): Promise<void>;
+  /** Pauses detection without releasing the underlying model. Safe to call when already stopped. */
+  stop(): Promise<void> | void;
+  /** Releases the model and audio resources. Optional; adapters that hold none can omit it. */
+  dispose?(): Promise<void> | void;
+}
+
+export type VoiceAdapters = { recorder: VoiceRecorder; speech: VoiceSpeech; player: VoicePlayer; vad?: VoiceActivityDetector };
 
 export type MicrophoneFailure = 'denied' | 'unavailable';
 
