@@ -29,13 +29,15 @@ describe('voice screen rendering', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('never records or calls the API on mount', async () => {
+  it('never records or starts a voice session on mount, only loading the read-only lists', async () => {
     const adapters = adaptersWith();
     const api = installApi({});
     renderScreen(adapters);
     await tick();
     expect(adapters.recorder.log.starts).toBe(0);
-    expect(api.calls).toHaveLength(0);
+    expect(api.calls.filter((call) => call.route.includes('/api/voice'))).toHaveLength(0);
+    expect(api.count('GET /api/customers')).toBe(1);
+    expect(api.count('GET /api/transactions')).toBe(1);
   });
 
   it('requests the microphone and starts one session only after a tap, sending only the language', async () => {

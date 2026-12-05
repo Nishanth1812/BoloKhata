@@ -37,6 +37,9 @@ export function installApi(script: Record<string, Reply[]>) {
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     calls.push({ method, route: `${method} ${route}`, body });
     const queue = script[`${method} ${route}`];
+    // Ledger lists load on mount; tests that do not script them get an empty ledger instead of a throw.
+    if (!queue && method === 'GET' && route === '/api/customers') return json(200, { customers: [] });
+    if (!queue && method === 'GET' && route === '/api/transactions') return json(200, { transactions: [] });
     const next = queue?.shift();
     if (!next) throw new Error(`unexpected request ${method} ${url.pathname}`);
     if (next instanceof Error) throw next;

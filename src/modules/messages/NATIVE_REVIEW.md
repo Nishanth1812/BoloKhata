@@ -57,3 +57,42 @@ Placeholders in braces represent sanitized names, formatted amounts, or aliases.
 - CHANGED, Hindi units: `1 रुपया`, `{N} रुपये`, `1 पैसा`, `{N} पैसे` — Check singular and plural agreement.
 - CHANGED, Telugu units: `1 రూపాయి`, `{N} రూపాయలు`, `1 పైసా`, `{N} పైసలు` — Check singular and plural agreement.
 - CHANGED, English units: `1 rupee`, `{N} rupees`, `1 paisa`, `{N} paise` — Check singular and plural agreement.
+
+## UI strings
+
+New screen labels in `src/components/voice/strings.ts`. Please check register and shopkeeper familiarity.
+
+- languageLabel: Hindi `भाषा` — Check, as a legend for the language picker.
+- languageLabel: Telugu `భాష` — Check, as a legend for the language picker.
+- tabSpeak: Hindi `बोलें` — Check whether a single word is clear for the Speak tab.
+- tabSpeak: Telugu `మాట్లాడండి` — Check whether a single word is clear for the Speak tab.
+- tabLedger: Hindi `खाता` — Check choice between खाता and बहीखाता.
+- tabLedger: Telugu `ఖాతా` — Check the loanword.
+- tabCustomers: Hindi `ग्राहक` — Check singular used as a tab title.
+- tabCustomers: Telugu `కస్టమర్లు` — Check loanword and plural.
+- tabsLabel: Hindi `व्यू चुनें` — Check the loanword व्यू.
+- tabsLabel: Telugu `వీక్షణలు` — Check whether this reads naturally as an aria label.
+- totalOutstanding: Hindi `कुल बकाया उधार` — Check बकाया उधार phrasing.
+- totalOutstanding: Telugu `మొత్తం బాకీ` — Check whether this clearly means total money owed.
+- trySaying: Hindi `बोलकर देखें` — Check natural phrasing.
+- trySaying: Telugu `ఇలా చెప్పండి` — Check natural phrasing.
+- example: Hindi `रमेश को 450 रुपये का सामान उधार दिया।` — Check natural spoken phrasing.
+- example: Telugu `రమేష్‌కు 450 రూపాయల సామాను అప్పుగా ఇచ్చాను.` — Check natural spoken phrasing.
+- recentTransactions: Hindi `हाल के लेन-देन` — Check लेन-देन familiarity.
+- recentTransactions: Telugu `ఇటీవలి లావాదేవీలు` — Check familiarity.
+- loading: Hindi `लोड हो रहा है…` — Check loanword लोड.
+- loading: Telugu `లోడ్ అవుతోంది…` — Check loanword లోడ్.
+- listError: Hindi `यह सूची लोड नहीं हुई। फिर कोशिश करने के लिए नीचे बटन दबाएं।` — Check clarity.
+- listError: Telugu `ఈ జాబితా లోడ్ కాలేదు. మళ్లీ ప్రయత్నించడానికి కింది బటన్ నొక్కండి.` — Check clarity.
+- retry: Hindi `फिर कोशिश करें` — Check politeness.
+- retry: Telugu `మళ్లీ ప్రయత్నించండి` — Check politeness.
+- emptyTransactions: Hindi `अभी कोई लेन-देन नहीं हुआ। बोलकर पहला लेन-देन दर्ज करें।` — Check clarity.
+- emptyTransactions: Telugu `ఇంకా లావాదేవీలు లేవు. మాట్లాడి మొదటి లావాదేవీ నమోదు చేయండి.` — Check clarity.
+- emptyCustomers: Hindi `अभी कोई ग्राहक नहीं है।` — Check natural phrasing.
+- emptyCustomers: Telugu `ఇంకా కస్టమర్లు లేరు.` — Check loanword.
+- advance: Hindi `अग्रिम` — Check whether this clearly means money paid in advance.
+- advance: Telugu `ముందస్తు మొత్తం` — Check whether this clearly means money paid in advance.
+- credit: Hindi `उधार दिया` — Check, used as a screen-reader label for a CREDIT row.
+- credit: Telugu `అప్పుగా ఇచ్చారు` — Check, used as a screen-reader label for a CREDIT row.
+- repayment: Hindi `वापस मिला` — Check, used as a screen-reader label for a REPAYMENT row.
+- repayment: Telugu `తిరిగి చెల్లించారు` — Check, used as a screen-reader label for a REPAYMENT row.
