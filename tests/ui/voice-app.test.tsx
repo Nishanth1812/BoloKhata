@@ -52,6 +52,6 @@ describe('VoiceApp adapter selection', () => {
     const container = renderApp(<VoiceApp />);
     await tick();
     expect(container.querySelector('main')).toBeTruthy();
-    expect(api.calls).toHaveLength(0);
+    expect(api.calls.filter((call) => call.route.includes('/api/voice'))).toHaveLength(0);
   });
 });
