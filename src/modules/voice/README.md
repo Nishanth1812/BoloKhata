@@ -8,11 +8,14 @@ Routes are thin handlers in `src/app/api`. Orchestration lives in `service.ts`; 
 |---|---|---|---|
 | POST | `/api/voice/session` | `{language: 'hi-IN' \| 'te-IN' \| 'en-IN'}` | 201. Issues the workspace cookie on first use and seeds the demo ledger for that workspace. |
 | POST | `/api/voice/turn` | `{sessionId, version, transcript}` | 200. One spoken turn. `version` must equal the session's current version. |
+| POST | `/api/voice/transcribe` | `{audio: {mimeType, base64}, language}` | 200 `{transcript}`. Sarvam `saaras:v4` (codemix) with Groq Whisper fallback. Empty transcript means unintelligible; the client asks for a repeat. |
 | GET | `/api/voice/session/:id` | none | Recovers state after an interruption. |
 | GET | `/api/customers` | none | Customers in the caller's workspace with derived `balancePaise`. |
 | GET | `/api/transactions` | `?limit=1..100` (default 50) | Newest first. |
 
-Unknown body keys, wrong types, bodies over 8 KB (413), and non-JSON content types (415) are rejected before any state changes.
+Unknown body keys, wrong types, bodies over 8 KB (413), and non-JSON content types (415) are rejected before any state changes. `/api/voice/transcribe` is the exception: its body limit is sized for ~1 MiB of base64 audio, and decoded audio over 1 MiB, non-canonical base64, and unsupported audio MIME types are rejected. It requires a valid workspace cookie, like the turn route.
+
+Speech providers live in `src/modules/speech`. Sarvam STT is primary; Groq `whisper-large-v3-turbo` is used when Sarvam is unconfigured or fails. Sarvam TTS (`bulbul:v4-flash`) is wired into the voice service when `SARVAM_API_KEY` is set, otherwise reply `audio` stays null and the browser falls back to `speechSynthesis`. Keys come only from server env.
 
 ## Session and turn response
 
@@ -41,8 +44,9 @@ All errors use `{error: {code, message}}`. A 409 `version_conflict` also carries
 | 409 | `session_closed` | Session is `Completed` or `Cancelled`. |
 | 410 | `session_expired` | Idle past the TTL (10 minutes). Unresolved commits are never expired. |
 | 413 / 415 | `payload_too_large`, `unsupported_media_type` | Body rejected before parsing. |
+| 502 | `speech_provider_error` | Transcription providers failed (both, when both are configured). Fixed text only. |
 | 429 | `rate_limited` | In-memory limit hit. |
-| 503 | `not_configured` | Database, parser key or workspace secret missing. |
+| 503 | `not_configured` | Database, parser key, workspace secret, or both speech keys (`SARVAM_API_KEY`, `GROQ_API_KEY`) missing. |
 | 500 | `internal_error` | Fixed text only. No stack, provider or database text. |
 
 Parser failures (rate limit, timeout, network, invalid output, unauthorized, too long, empty) return 200 with a `repeat_request` reply, the session unchanged, and nothing written.

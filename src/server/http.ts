@@ -4,6 +4,8 @@ import type { SessionView } from '@/modules/voice/service';
 import { HttpError, NotConfiguredError } from './errors';
 
 export const MAX_BODY_BYTES = 8 * 1024;
+/** Transcribe turns carry ~1 MiB of base64 audio (~1.4 MB of characters), so they get their own limit. */
+export const MAX_TRANSCRIBE_BODY_BYTES = 1_500_000;
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
 
 export function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {

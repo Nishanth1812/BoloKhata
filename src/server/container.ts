@@ -3,7 +3,8 @@ import type { PgDatabase } from 'drizzle-orm/pg-core';
 import { Pool } from 'pg';
 import { createIntentParser } from '@/modules/intelligence/parser';
 import { createVoiceService, type IntentParser, type VoiceService } from '@/modules/voice/service';
-import type { TextToSpeech, VoiceStore } from '@/modules/voice/ports';
+import { createSpeechToText, createTextToSpeech } from '@/modules/speech';
+import type { SpeechToText, TextToSpeech, VoiceStore } from '@/modules/voice/ports';
 import { createVoiceStore } from '@/db/voice-store';
 import { createLedgerQueries } from '@/db/ledger-queries';
 import { NotConfiguredError } from './errors';
@@ -18,7 +19,9 @@ export type ContainerOverrides = {
   newId?: () => string;
   ttlMs?: number;
   tts?: TextToSpeech;
-  rateLimits?: { session?: RateLimitRule; turn?: RateLimitRule };
+  stt?: SpeechToText;
+  speechFetch?: typeof fetch;
+  rateLimits?: { session?: RateLimitRule; turn?: RateLimitRule; transcribe?: RateLimitRule };
   /** Test seam for fault injection around the store (for example an uncertain commit). */
   wrapStore?: (store: VoiceStore) => VoiceStore;
 };
@@ -26,6 +29,7 @@ export type ContainerOverrides = {
 const DEFAULT_RULES = {
   session: { windowMs: 60_000, max: 10 },
   turn: { windowMs: 60_000, max: 30 },
+  transcribe: { windowMs: 60_000, max: 30 },
 };
 const MIN_SECRET_LENGTH = 32;
 
@@ -46,6 +50,7 @@ function makeLimiters(rules: ContainerOverrides['rateLimits']) {
   return {
     session: createRateLimiter(rules?.session ?? DEFAULT_RULES.session),
     turn: createRateLimiter(rules?.turn ?? DEFAULT_RULES.turn),
+    transcribe: createRateLimiter(rules?.transcribe ?? DEFAULT_RULES.transcribe),
   };
 }
 
@@ -87,6 +92,24 @@ export function getParser(): IntentParser {
   return createIntentParser({ apiKey });
 }
 
+/** Sarvam STT with Groq fallback, from server env keys only. Missing both keys fails closed (503). */
+export function getSpeechToText(): SpeechToText {
+  if (overrides.stt) return overrides.stt;
+  const stt = createSpeechToText({
+    sarvamApiKey: env('SARVAM_API_KEY'),
+    groqApiKey: env('GROQ_API_KEY'),
+    fetch: overrides.speechFetch,
+  });
+  if (!stt) throw new NotConfiguredError('speech');
+  return stt;
+}
+
+/** Real TTS when Sarvam is configured; undefined keeps reply audio null (browser speechSynthesis fallback). */
+function configuredTts(): TextToSpeech | undefined {
+  if (overrides.tts) return overrides.tts;
+  return createTextToSpeech({ sarvamApiKey: env('SARVAM_API_KEY'), fetch: overrides.speechFetch }) ?? undefined;
+}
+
 export function getWorkspaceSecret(): string {
   const secret = env('WORKSPACE_COOKIE_SECRET');
   if (!secret || secret.length < MIN_SECRET_LENGTH) throw new NotConfiguredError('workspace_secret');
@@ -101,7 +124,8 @@ function build() {
   const base = createVoiceStore(db, { now, newId: overrides.newId });
   const store = overrides.wrapStore ? overrides.wrapStore(base) : base;
   built = {
-    service: createVoiceService({ store, parser, now: overrides.now, newId: overrides.newId, ttlMs: overrides.ttlMs, tts: overrides.tts }),
+    // The service already treats synthesis as best effort: a TTS failure yields audio null and never changes a commit.
+    service: createVoiceService({ store, parser, now: overrides.now, newId: overrides.newId, ttlMs: overrides.ttlMs, tts: configuredTts() }),
     queries: createLedgerQueries(db),
   };
   return built;
