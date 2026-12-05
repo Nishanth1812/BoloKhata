@@ -11,11 +11,15 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "vad-assets": "node src/lib/audio/copy-vad-assets.mjs",
+    "postinstall": "node src/lib/audio/copy-vad-assets.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
+    "@ricky0123/vad-web": "0.0.31",
     "drizzle-orm": "^0.45.4",
     "next": "^16.4.6",
+    "onnxruntime-web": "1.31.1",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -35,6 +39,7 @@
     "jsdom": "^31.0.1",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },

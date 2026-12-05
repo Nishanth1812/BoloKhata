@@ -29,6 +29,8 @@ export type VoiceUi = {
 
 export const MAX_TRANSCRIPT_CHARS = 500;
 export const DEFAULT_LANGUAGE: Language = 'hi-IN';
+/** Hands-free listening ends back at idle after this long without speech. A speech start clears it. */
+export const SILENCE_TIMEOUT_MS = 15_000;
 
 const MIC_DENIED_NOTICE = 'Microphone access is blocked. Type your message below, or allow the microphone in browser settings and tap Try microphone again.';
 const MIC_UNAVAILABLE_NOTICE = 'No microphone is available on this device. Type your message below.';
@@ -73,27 +75,83 @@ export function useVoiceSession(adapters: VoiceAdapters) {
   /** Bumped by end, unmount and every new conversation, so late responses are ignored. */
   const generation = useRef(0);
   const lastRetry = useRef<RetryAction | null>(null);
+  const silenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const patch = (next: Partial<VoiceUi>) => setUi((prev) => ({ ...prev, ...next }));
 
   useEffect(() => {
+    const vad = adaptersRef.current.vad;
     return () => {
       generation.current += 1;
       stopAll();
+      void vad?.dispose?.();
     };
     // Adapters are stable for the life of the screen; the cleanup only needs the refs above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function clearSilenceTimer() {
+    if (silenceTimer.current) {
+      clearTimeout(silenceTimer.current);
+      silenceTimer.current = null;
+    }
+  }
+
+  /** Silences voice activity detection and its timeout without ending a capture the caller owns. */
+  function stopVad() {
+    clearSilenceTimer();
+    void adaptersRef.current.vad?.stop();
+  }
+
   function stopMic() {
+    clearSilenceTimer();
     if (!micOn.current) return;
     micOn.current = false;
     adaptersRef.current.recorder.cancel();
+    void adaptersRef.current.vad?.stop();
   }
 
   function stopAll() {
     stopMic();
+    stopVad();
     adaptersRef.current.player.stop();
+  }
+
+  function armSilenceTimer(gen: number) {
+    clearSilenceTimer();
+    if (!adaptersRef.current.vad) return;
+    silenceTimer.current = setTimeout(() => {
+      silenceTimer.current = null;
+      if (gen !== generation.current || !micOn.current) return;
+      stopMic();
+      patch({ phase: 'idle', micActive: false, notice: HEARD_NOTHING_NOTICE });
+    }, SILENCE_TIMEOUT_MS);
+  }
+
+  /**
+   * Starts hands-free detection for the current capture. Detection ending a turn calls finishSpeaking;
+   * detection failing (missing assets, no AudioWorklet) leaves the manual tap-to-stop path working.
+   */
+  async function startVad(gen: number) {
+    const vad = adaptersRef.current.vad;
+    if (!vad) return;
+    try {
+      await vad.start({
+        onSpeechStart: () => {
+          if (gen === generation.current) clearSilenceTimer();
+        },
+        onSpeechEnd: () => {
+          if (gen === generation.current) void finishSpeaking();
+        },
+      });
+    } catch {
+      return;
+    }
+    if (gen !== generation.current || !micOn.current) {
+      void vad.stop();
+      return;
+    }
+    armSilenceTimer(gen);
   }
 
   /** Returns null when the microphone is active, otherwise the reason it is not. */
@@ -130,7 +188,11 @@ export function useVoiceSession(adapters: VoiceAdapters) {
     const awaiting = view.state === 'Clarification' || view.state === 'AwaitingConfirmation';
     const committed = view.committedTransactionId;
     session.current = { id: view.sessionId, version: view.version, language: view.language, closed };
+    const player = adaptersRef.current.player;
     const audio: AudioPayload | null = options.playable && view.reply ? (view.audio ?? null) : null;
+    // Text-only replies fall back to the device voice; a payload audio reply always takes precedence.
+    const speakText = options.playable && view.reply && !audio && player.speak ? view.reply.text : null;
+    const speaking = Boolean(audio || speakText);
     patch({
       hasSession: true,
       closed,
@@ -140,11 +202,14 @@ export function useVoiceSession(adapters: VoiceAdapters) {
       balance: view.balance ?? null,
       committedTransactionId: committed,
       fault: null,
-      phase: audio ? 'speaking' : 'processing',
+      phase: speaking ? 'speaking' : 'processing',
     });
-    if (audio) {
+    if (speaking) {
+      // Nothing may listen while the assistant speaks, or it would capture (and obey) its own reply.
+      stopMic();
       try {
-        await adaptersRef.current.player.play(audio);
+        if (audio) await player.play(audio);
+        else if (speakText !== null && player.speak) await player.speak(speakText, view.language);
       } catch {
         if (gen !== generation.current) return;
         patch({ notice: AUDIO_FAILED_NOTICE });
@@ -160,6 +225,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
         micBlocked: failure !== null,
         notice: failure ? micNotice(failure) : null,
       });
+      if (!failure) void startVad(gen);
       return;
     }
     stopMic();
@@ -243,6 +309,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
     if (gen === null) return;
     try {
       patch({ phase: 'processing', micActive: false });
+      stopVad();
       let audio: AudioPayload;
       try {
         audio = await adaptersRef.current.recorder.stop();
@@ -298,6 +365,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
         micBlocked: failure !== null,
         notice: failure ? micNotice(failure) : null,
       });
+      if (!failure) void startVad(gen);
     } finally {
       settle(gen);
     }
