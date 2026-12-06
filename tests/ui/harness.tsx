@@ -2,7 +2,7 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, vi } from 'vitest';
 import { VoiceScreen } from '@/components/voice/voice-screen';
-import type { SessionView } from '@/hooks/voice-api';
+import type { SessionView } from '@/lib/api/voice-api';
 import type { VoiceAdapters } from '@/lib/audio/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
