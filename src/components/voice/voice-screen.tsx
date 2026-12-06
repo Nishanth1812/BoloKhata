@@ -1,12 +1,14 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { MAX_TRANSCRIPT_CHARS, type VoiceUi, useVoiceSession } from '@/hooks/use-voice-session';
-import { type LedgerLists, type TransactionRow, fetchLedger } from '@/hooks/ledger-api';
+import { MAX_TRANSCRIPT_CHARS, useVoiceSession } from '@/hooks/use-voice-session';
+import { type LedgerLists, fetchLedger } from '@/lib/api/ledger-api';
 import { createFakeAdapters } from '@/lib/audio/fakes';
 import type { Language, VoiceAdapters } from '@/lib/audio/types';
-import { formatRupees } from '@/modules/ledger/money';
-import { type UiStrings, uiStrings } from './strings';
+import { CustomersIcon, LedgerIcon, MicIcon } from './icons';
+import { ListError, TransactionList } from './list-components';
+import { uiStrings } from './strings';
+import { balanceText, formatPaise, helperText, isBusy, primaryControl, statusLabel } from './view-helpers';
 
 const LANGUAGES: { code: Language; native: string; english: string }[] = [
   { code: 'hi-IN', native: 'हिन्दी', english: 'Hindi' },
@@ -372,142 +374,5 @@ export function VoiceScreen({ adapters = defaultAdapters }: { adapters?: VoiceAd
         })}
       </nav>
     </main>
-  );
-}
-
-function ListError({ strings, onRetry }: { strings: UiStrings; onRetry: () => void }) {
-  return (
-    <div className="mt-2 flex flex-col items-start gap-2">
-      <p className="text-base">{strings.listError}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="min-h-12 rounded-lg border-2 border-[#1F5F3F] bg-white px-4 text-base font-semibold text-[#1F5F3F]"
-      >
-        {strings.retry}
-      </button>
-    </div>
-  );
-}
-
-function TransactionList({ rows, strings, language }: { rows: TransactionRow[]; strings: UiStrings; language: Language }) {
-  return (
-    <ul className="mt-2 divide-y divide-[#1F5F3F]/15">
-      {rows.map((transaction) => (
-        <li
-          key={transaction.id}
-          aria-label={`${transaction.customerName} ${transaction.type === 'CREDIT' ? '+' : '−'}${formatPaise(transaction.amountPaise)} ${transaction.type === 'CREDIT' ? strings.credit : strings.repayment}`}
-          className="flex min-h-12 items-center justify-between gap-3 py-2"
-        >
-          <span className="min-w-0">
-            <span className="block break-words text-lg">{transaction.customerName}</span>
-            <time dateTime={transaction.createdAt} className="block text-sm text-[#153B27]/80">
-              {formatTimestamp(transaction.createdAt, language)}
-            </time>
-          </span>
-          <span className="shrink-0 text-right text-lg font-semibold tabular-nums">
-            {transaction.type === 'CREDIT' ? '+' : '−'}
-            {formatPaise(transaction.amountPaise)}
-            <span className="sr-only"> {transaction.type === 'CREDIT' ? strings.credit : strings.repayment}</span>
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Integer paise only: formatting never divides into float rupees. */
-function formatPaise(paise: number): string {
-  try {
-    return formatRupees(paise);
-  } catch {
-    return '₹—';
-  }
-}
-
-function formatTimestamp(iso: string, language: Language): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
-
-function isBusy(phase: VoiceUi['phase']): boolean {
-  return phase === 'requesting-mic' || phase === 'processing' || phase === 'speaking';
-}
-
-function statusLabel(ui: VoiceUi): string {
-  switch (ui.phase) {
-    case 'requesting-mic': return 'Requesting microphone';
-    case 'processing': return 'Processing';
-    case 'speaking': return 'Speaking';
-    case 'saved': return 'Saved';
-    case 'error': return 'Error';
-    case 'listening': return ui.awaitingAnswer ? 'Needs your answer' : 'Listening';
-    case 'idle': return ui.awaitingAnswer && ui.hasSession && !ui.closed ? 'Needs your answer' : 'Idle';
-  }
-}
-
-function helperText(ui: VoiceUi): string {
-  if (ui.closed) return 'This conversation is finished. Start a new one to record more.';
-  if (!ui.hasSession) return 'Choose a language, then tap the microphone to start.';
-  switch (ui.phase) {
-    case 'listening': return 'Speak, then tap Done speaking.';
-    case 'processing': return 'Working on that.';
-    case 'speaking': return 'Playing the reply.';
-    case 'requesting-mic': return 'Waiting for microphone permission.';
-    default: return ui.micBlocked ? 'Type below, or allow the microphone and try again.' : 'Tap the microphone to speak, or type below.';
-  }
-}
-
-type PrimaryControl = { label: string; ariaDisabled: boolean; onPress: () => void };
-
-function primaryControl(voice: ReturnType<typeof useVoiceSession>, ui: VoiceUi): PrimaryControl {
-  const ignore = () => undefined;
-  if (ui.closed) return { label: 'Start a new conversation', ariaDisabled: ui.phase === 'processing', onPress: voice.newConversation };
-  if (!ui.hasSession) {
-    const starting = ui.phase === 'requesting-mic';
-    return { label: 'Tap to start', ariaDisabled: starting, onPress: starting ? ignore : () => voice.start(ui.language) };
-  }
-  switch (ui.phase) {
-    case 'requesting-mic': return { label: 'Requesting microphone', ariaDisabled: true, onPress: ignore };
-    case 'listening': return { label: 'Done speaking', ariaDisabled: false, onPress: voice.finishSpeaking };
-    case 'processing': return { label: 'Processing', ariaDisabled: true, onPress: ignore };
-    case 'speaking': return { label: 'Speaking', ariaDisabled: true, onPress: ignore };
-    default: return { label: ui.micBlocked ? 'Try microphone again' : 'Tap to speak', ariaDisabled: false, onPress: voice.enableMicrophone };
-  }
-}
-
-const balanceFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
-
-function balanceText(balance: { customerName: string; amountPaise: number }): string {
-  const amount = balanceFormatter.format(Math.abs(balance.amountPaise) / 100);
-  if (balance.amountPaise > 0) return `${balance.customerName} owes ${amount}`;
-  if (balance.amountPaise < 0) return `${balance.customerName} has ${amount} advance`;
-  return `${balance.customerName} balance is ${amount}`;
-}
-
-function MicIcon({ size = 32 }: { size?: number }) {
-  return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </svg>
-  );
-}
-
-function LedgerIcon() {
-  return (
-    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 4h16M4 9h16M4 14h10M4 19h7" />
-    </svg>
-  );
-}
-
-function CustomersIcon() {
-  return (
-    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="9" cy="8" r="3.5" />
-      <path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5M16 5.5a3.5 3.5 0 0 1 0 6.5M17.5 15.2c2 .7 3.5 2.2 3.5 4.8" />
-    </svg>
   );
 }
