@@ -3,10 +3,10 @@ import type { PgDatabase } from 'drizzle-orm/pg-core';
 import { customers, transactions, voiceSessions } from './schema';
 import { createLedgerRepository } from './ledger-repository';
 import { buildSeedData } from './seed-data';
-import { getBalance, recordTransaction } from '../modules/ledger';
-import type { Session } from '../modules/conversation';
-import { parseStoredSession } from '../modules/voice/session-schema';
-import type { CommitCreditInput, CommitCreditResult, CustomerRecord, TransactionRef, VoiceStore } from '../modules/voice/ports';
+import { getBalance, recordTransaction } from '@/modules/ledger';
+import type { Session } from '@/modules/conversation';
+import { parseStoredSession } from '@/modules/voice/session-schema';
+import type { CommitCreditInput, CommitCreditResult, CustomerRecord, TransactionRef, VoiceStore } from '@/modules/voice/ports';
 
 type Db = PgDatabase<any, any, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type VoiceStoreOptions = { now?: () => Date; newId?: () => string };

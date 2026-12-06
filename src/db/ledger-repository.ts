@@ -1,9 +1,9 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { PgDatabase } from 'drizzle-orm/pg-core';
 import { customers, transactions } from './schema';
-import { BalanceLimitExceededError, CustomerNotFoundError, RepaymentExceedsBalanceError, UniqueIdempotencyKeyError } from '../modules/ledger/service';
-import { assertValidAmountPaise } from '../modules/ledger/money';
-import type { LedgerRepository, LedgerTransaction } from '../modules/ledger/types';
+import { BalanceLimitExceededError, CustomerNotFoundError, RepaymentExceedsBalanceError, UniqueIdempotencyKeyError } from '@/modules/ledger/service';
+import { assertValidAmountPaise } from '@/modules/ledger/money';
+import type { LedgerRepository, LedgerTransaction } from '@/modules/ledger/types';
 
 function mapTransaction(row: typeof transactions.$inferSelect): LedgerTransaction {
   const amountPaise = Number(row.amountPaise);
