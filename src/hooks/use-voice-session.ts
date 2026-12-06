@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AudioPayload, Language, VoiceAdapters } from '@/lib/audio/types';
 import { MicrophoneError } from '@/lib/audio/types';
-import { type SessionView, type VoiceFailure, getSession, sendTurn, startSession } from './voice-api';
+import { type SessionView, type VoiceFailure, getSession, sendTurn, startSession } from '@/lib/api/voice-api';
 
 /** Business and audio phases the screen renders. Status labels are derived from these plus the flags below. */
 export type VoicePhase = 'idle' | 'requesting-mic' | 'listening' | 'processing' | 'speaking' | 'saved' | 'error';
