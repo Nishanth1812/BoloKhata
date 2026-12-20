@@ -79,7 +79,8 @@ export type VadLog = { active: boolean; starts: number; stops: number; disposes:
 export function createFakeVad(): VoiceActivityDetector & {
   log: VadLog;
   triggerSpeechStart: () => void;
-  triggerSpeechEnd: () => void;
+  triggerSpeechEnd: (audio?: AudioPayload) => void;
+  triggerLevel: (level: number) => void;
 } {
   const log: VadLog = { active: false, starts: 0, stops: 0, disposes: 0 };
   let callbacks: VadCallbacks | null = null;
@@ -101,8 +102,11 @@ export function createFakeVad(): VoiceActivityDetector & {
     triggerSpeechStart() {
       if (log.active) callbacks?.onSpeechStart();
     },
-    triggerSpeechEnd() {
-      if (log.active) callbacks?.onSpeechEnd();
+    triggerSpeechEnd(audio?: AudioPayload) {
+      if (log.active) callbacks?.onSpeechEnd(audio);
+    },
+    triggerLevel(level: number) {
+      if (log.active) callbacks?.onLevel?.(level);
     },
   };
 }

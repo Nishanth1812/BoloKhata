@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AudioPayload, Language, VoiceAdapters } from '@/lib/audio/types';
 import { MicrophoneError } from '@/lib/audio/types';
 import { type SessionView, type VoiceFailure, getSession, sendTurn, startSession } from '@/lib/api/voice-api';
@@ -9,6 +9,7 @@ import {
   HEARD_NOTHING_NOTICE,
   MAX_TRANSCRIPT_CHARS,
   RECORD_FAILED_NOTICE,
+  REPEATED_REPLY_NOTICE,
   SILENCE_TIMEOUT_MS,
   STALE_NOTICE,
   initialUi,
@@ -20,7 +21,7 @@ export { DEFAULT_LANGUAGE, MAX_TRANSCRIPT_CHARS, SILENCE_TIMEOUT_MS, type VoiceF
 
 type Session = { id: string; version: number; language: Language; closed: boolean };
 type RetryAction = { kind: 'start'; language: Language } | { kind: 'turn'; transcript: string } | { kind: 'refresh' };
-type Presentation = { playable: boolean; listen: boolean };
+type Presentation = { playable: boolean; listen: boolean; detectRepeat?: boolean };
 
 /**
  * Drives one voice conversation against the voice API. Every microphone call happens inside a user action or
@@ -35,12 +36,39 @@ export function useVoiceSession(adapters: VoiceAdapters) {
   /** Bumped by end, unmount and every new conversation, so late responses are ignored. */
   const generation = useRef(0);
   const lastRetry = useRef<RetryAction | null>(null);
+  const lastReplyText = useRef<string | null>(null);
   const silenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const levelListeners = useRef(new Set<(level: number) => void>());
+  const levelOpen = useRef(false);
 
   const patch = (next: Partial<VoiceUi>) => setUi((prev) => ({ ...prev, ...next }));
 
+  const emitLevel = (raw: number) => {
+    const level = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0;
+    levelOpen.current = true;
+    levelListeners.current.forEach((listener) => listener(level));
+  };
+
+  const resetLevel = () => {
+    if (!levelOpen.current) return;
+    levelOpen.current = false;
+    levelListeners.current.forEach((listener) => listener(0));
+  };
+
+  const subscribeLevel = useCallback((listener: (level: number) => void) => {
+    levelListeners.current.add(listener);
+    return () => {
+      levelListeners.current.delete(listener);
+    };
+  }, []);
+
   useEffect(() => {
     const vad = adaptersRef.current.vad;
+    try {
+      void vad?.preload?.();
+    } catch {
+      // Best-effort preload; never blocks or breaks the screen.
+    }
     return () => {
       generation.current += 1;
       stopAll();
@@ -60,11 +88,13 @@ export function useVoiceSession(adapters: VoiceAdapters) {
   /** Silences voice activity detection and its timeout without ending a capture the caller owns. */
   function stopVad() {
     clearSilenceTimer();
+    resetLevel();
     void adaptersRef.current.vad?.stop();
   }
 
   function stopMic() {
     clearSilenceTimer();
+    resetLevel();
     if (!micOn.current) return;
     micOn.current = false;
     adaptersRef.current.recorder.cancel();
@@ -89,8 +119,8 @@ export function useVoiceSession(adapters: VoiceAdapters) {
   }
 
   /**
-   * Starts hands-free detection for the current capture. Detection ending a turn calls finishSpeaking;
-   * detection failing (missing assets, no AudioWorklet) leaves the manual tap-to-stop path working.
+   * Starts hands-free detection for the current capture. Detection ending a turn calls finishSpeaking
+   * with the VAD speech segment when available; detection failing leaves the manual tap-to-stop path working.
    */
   async function startVad(gen: number) {
     const vad = adaptersRef.current.vad;
@@ -100,8 +130,11 @@ export function useVoiceSession(adapters: VoiceAdapters) {
         onSpeechStart: () => {
           if (gen === generation.current) clearSilenceTimer();
         },
-        onSpeechEnd: () => {
-          if (gen === generation.current) void finishSpeaking();
+        onSpeechEnd: (audio) => {
+          if (gen === generation.current) void finishSpeaking(audio);
+        },
+        onLevel: (level) => {
+          if (gen === generation.current && micOn.current && levelOpen.current) emitLevel(level);
         },
       });
     } catch {
@@ -129,6 +162,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
       return 'unavailable';
     }
     micOn.current = true;
+    levelOpen.current = true;
     return null;
   }
 
@@ -147,6 +181,9 @@ export function useVoiceSession(adapters: VoiceAdapters) {
     const closed = view.state === 'Completed' || view.state === 'Cancelled';
     const awaiting = view.state === 'Clarification' || view.state === 'AwaitingConfirmation';
     const committed = view.committedTransactionId;
+    const replyText = view.reply?.text ?? null;
+    const repeated = Boolean(options.detectRepeat && replyText !== null && replyText === lastReplyText.current);
+    if (options.detectRepeat) lastReplyText.current = replyText;
     session.current = { id: view.sessionId, version: view.version, language: view.language, closed };
     const player = adaptersRef.current.player;
     const audio: AudioPayload | null = options.playable && view.reply ? (view.audio ?? null) : null;
@@ -177,6 +214,11 @@ export function useVoiceSession(adapters: VoiceAdapters) {
       if (gen !== generation.current) return;
     }
     if (options.listen && !closed) {
+      if (repeated) {
+        stopMic();
+        patch({ phase: 'idle', micActive: false, notice: REPEATED_REPLY_NOTICE });
+        return;
+      }
       const failure = await startMic(gen);
       if (gen !== generation.current) return;
       patch({
@@ -233,7 +275,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
     const result = await sendTurn({ sessionId: current.id, version: current.version, transcript });
     if (gen !== generation.current) return;
     if (result.ok) {
-      await presentView(gen, result.view, transcript, { playable: true, listen: result.view.listenAfterSpeak });
+      await presentView(gen, result.view, transcript, { playable: true, listen: result.view.listenAfterSpeak, detectRepeat: true });
       return;
     }
     await handleFailure(gen, result.failure, { kind: 'turn', transcript });
@@ -245,6 +287,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
     try {
       session.current = null;
       lastRetry.current = null;
+      lastReplyText.current = null;
       patch({ ...initialUi(language), phase: 'requesting-mic' });
       // The microphone is requested in the same tap as the session, before any await can drop the gesture.
       const [failure, result] = await Promise.all([startMic(gen), startSession(language)]);
@@ -262,7 +305,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
     }
   }
 
-  async function finishSpeaking() {
+  async function finishSpeaking(vadAudio?: AudioPayload) {
     const current = session.current;
     if (!micOn.current || !current || current.closed) return;
     const gen = begin();
@@ -271,12 +314,17 @@ export function useVoiceSession(adapters: VoiceAdapters) {
       patch({ phase: 'processing', micActive: false });
       stopVad();
       let audio: AudioPayload;
-      try {
-        audio = await adaptersRef.current.recorder.stop();
-      } catch {
-        micOn.current = false;
-        if (gen === generation.current) patch({ phase: 'idle', notice: RECORD_FAILED_NOTICE });
-        return;
+      if (vadAudio) {
+        adaptersRef.current.recorder.cancel();
+        audio = vadAudio;
+      } else {
+        try {
+          audio = await adaptersRef.current.recorder.stop();
+        } catch {
+          micOn.current = false;
+          if (gen === generation.current) patch({ phase: 'idle', notice: RECORD_FAILED_NOTICE });
+          return;
+        }
       }
       micOn.current = false;
       if (gen !== generation.current) return;
@@ -355,6 +403,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
     stopAll();
     session.current = null;
     lastRetry.current = null;
+    lastReplyText.current = null;
     setUi((prev) => initialUi(prev.language));
   }
 
@@ -374,5 +423,6 @@ export function useVoiceSession(adapters: VoiceAdapters) {
     end,
     newConversation,
     setLanguage: (language: Language) => patch({ language }),
+    subscribeLevel,
   };
 }

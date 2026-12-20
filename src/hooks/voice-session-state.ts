@@ -34,6 +34,7 @@ export const MIC_DENIED_NOTICE = 'Microphone access is blocked. Type your messag
 export const MIC_UNAVAILABLE_NOTICE = 'No microphone is available on this device. Type your message below.';
 export const STALE_NOTICE = 'Your conversation was out of date, so it has been refreshed. Please say or type that again.';
 export const HEARD_NOTHING_NOTICE = 'I did not catch that. Tap the microphone to try again, or type it.';
+export const REPEATED_REPLY_NOTICE = 'Tap the microphone to answer.';
 export const RECORD_FAILED_NOTICE = 'We could not record that. Tap the microphone to try again.';
 export const AUDIO_FAILED_NOTICE = 'Audio could not play. The reply is shown on screen.';
 
