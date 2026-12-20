@@ -1,6 +1,7 @@
 import type { Language } from '@/lib/audio/types';
 import { formatRupees } from '@/modules/ledger/money';
 import { type VoiceUi, useVoiceSession } from '@/hooks/use-voice-session';
+import type { UiStrings } from './strings';
 
 /** Integer paise only: formatting never divides into float rupees. */
 export function formatPaise(paise: number): string {
@@ -21,53 +22,52 @@ export function isBusy(phase: VoiceUi['phase']): boolean {
   return phase === 'requesting-mic' || phase === 'processing' || phase === 'speaking';
 }
 
-export function statusLabel(ui: VoiceUi): string {
+export function statusLabel(ui: VoiceUi, strings: UiStrings): string {
   switch (ui.phase) {
-    case 'requesting-mic': return 'Requesting microphone';
-    case 'processing': return 'Processing';
-    case 'speaking': return 'Speaking';
-    case 'saved': return 'Saved';
-    case 'error': return 'Error';
-    case 'listening': return ui.awaitingAnswer ? 'Needs your answer' : 'Listening';
-    case 'idle': return ui.awaitingAnswer && ui.hasSession && !ui.closed ? 'Needs your answer' : 'Idle';
+    case 'requesting-mic': return strings.statusRequestingMic;
+    case 'processing': return strings.statusProcessing;
+    case 'speaking': return strings.statusSpeaking;
+    case 'saved': return strings.statusSaved;
+    case 'error': return strings.statusError;
+    case 'listening': return ui.awaitingAnswer ? strings.statusNeedsAnswer : strings.statusListening;
+    case 'idle': return ui.awaitingAnswer && ui.hasSession && !ui.closed ? strings.statusNeedsAnswer : strings.statusIdle;
   }
 }
 
-export function helperText(ui: VoiceUi): string {
-  if (ui.closed) return 'This conversation is finished. Start a new one to record more.';
-  if (!ui.hasSession) return 'Choose a language, then tap the microphone to start.';
+export function helperText(ui: VoiceUi, strings: UiStrings): string {
+  if (ui.closed) return strings.helperClosed;
+  if (!ui.hasSession) return strings.helperStart;
   switch (ui.phase) {
-    case 'listening': return 'Speak, then tap Done speaking.';
-    case 'processing': return 'Working on that.';
-    case 'speaking': return 'Playing the reply.';
-    case 'requesting-mic': return 'Waiting for microphone permission.';
-    default: return ui.micBlocked ? 'Type below, or allow the microphone and try again.' : 'Tap the microphone to speak, or type below.';
+    case 'listening': return strings.helperListening;
+    case 'processing': return strings.helperProcessing;
+    case 'speaking': return strings.helperSpeaking;
+    case 'requesting-mic': return strings.helperRequestingMic;
+    default: return ui.micBlocked ? strings.helperMicBlocked : strings.helperIdle;
   }
 }
 
 export type PrimaryControl = { label: string; ariaDisabled: boolean; onPress: () => void };
 
-export function primaryControl(voice: ReturnType<typeof useVoiceSession>, ui: VoiceUi): PrimaryControl {
+export function primaryControl(voice: ReturnType<typeof useVoiceSession>, ui: VoiceUi, strings: UiStrings): PrimaryControl {
   const ignore = () => undefined;
-  if (ui.closed) return { label: 'Start a new conversation', ariaDisabled: ui.phase === 'processing', onPress: voice.newConversation };
+  if (ui.closed) return { label: strings.primaryStartNew, ariaDisabled: ui.phase === 'processing', onPress: voice.newConversation };
   if (!ui.hasSession) {
     const starting = ui.phase === 'requesting-mic';
-    return { label: 'Tap to start', ariaDisabled: starting, onPress: starting ? ignore : () => voice.start(ui.language) };
+    return { label: strings.primaryTapToStart, ariaDisabled: starting, onPress: starting ? ignore : () => voice.start(ui.language) };
   }
   switch (ui.phase) {
-    case 'requesting-mic': return { label: 'Requesting microphone', ariaDisabled: true, onPress: ignore };
-    case 'listening': return { label: 'Done speaking', ariaDisabled: false, onPress: voice.finishSpeaking };
-    case 'processing': return { label: 'Processing', ariaDisabled: true, onPress: ignore };
-    case 'speaking': return { label: 'Speaking', ariaDisabled: true, onPress: ignore };
-    default: return { label: ui.micBlocked ? 'Try microphone again' : 'Tap to speak', ariaDisabled: false, onPress: voice.enableMicrophone };
+    case 'requesting-mic': return { label: strings.primaryRequestingMic, ariaDisabled: true, onPress: ignore };
+    case 'listening': return { label: strings.primaryDoneSpeaking, ariaDisabled: false, onPress: voice.finishSpeaking };
+    case 'processing': return { label: strings.primaryProcessing, ariaDisabled: true, onPress: ignore };
+    case 'speaking': return { label: strings.primarySpeaking, ariaDisabled: true, onPress: ignore };
+    default: return { label: ui.micBlocked ? strings.primaryTryMicAgain : strings.primaryTapToSpeak, ariaDisabled: false, onPress: voice.enableMicrophone };
   }
 }
 
-const balanceFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
-
-export function balanceText(balance: { customerName: string; amountPaise: number }): string {
-  const amount = balanceFormatter.format(Math.abs(balance.amountPaise) / 100);
-  if (balance.amountPaise > 0) return `${balance.customerName} owes ${amount}`;
-  if (balance.amountPaise < 0) return `${balance.customerName} has ${amount} advance`;
-  return `${balance.customerName} balance is ${amount}`;
+/** Formats balance readout using integer paise only. */
+export function balanceText(balance: { customerName: string; amountPaise: number }, strings: UiStrings): string {
+  const amount = formatPaise(Math.abs(balance.amountPaise));
+  if (balance.amountPaise > 0) return strings.balanceOwes(balance.customerName, amount);
+  if (balance.amountPaise < 0) return strings.balanceAdvance(balance.customerName, amount);
+  return strings.balanceSettled(balance.customerName, amount);
 }

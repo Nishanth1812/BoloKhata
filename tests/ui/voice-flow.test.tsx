@@ -4,7 +4,21 @@ import { describe, expect, it } from 'vitest';
 import { createFakePlayer, createScriptedRecorder, createScriptedSpeech } from '@/lib/audio/fakes';
 import { type AudioPayload, MicrophoneError, type VoicePlayer, type VoiceRecorder } from '@/lib/audio/types';
 import {
-  SESSION_ID, apiError, findButton, installApi, json, press, primaryButton, renderScreen, statusText, tick, typeInto, typedInput, view, waitFor,
+  SESSION_ID,
+  apiError,
+  findButton,
+  installApi,
+  json,
+  openTyping,
+  press,
+  primaryButton,
+  renderScreen,
+  selectLanguage,
+  statusText,
+  tick,
+  typeInto,
+  view,
+  waitFor,
 } from './harness';
 
 const REPLY_AUDIO: AudioPayload = { mimeType: 'audio/mpeg', base64: 'QUJD' };
@@ -40,10 +54,11 @@ describe('voice conversation flow', () => {
   it('speaks the reply, then resumes listening with the version the session last returned', async () => {
     const adapters = { recorder: createScriptedRecorder(), speech: createScriptedSpeech(['Ramesh ko 500 udhaar']), player: createFakePlayer() };
     const api = installApi({
-      'POST /api/voice/session': [json(201, view({ version: 4 }))],
-      'POST /api/voice/turn': [json(200, view({ version: 5, state: 'Clarification', reply: { text: 'Kitne rupaye?' }, audio: REPLY_AUDIO }))],
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN', version: 4 }))],
+      'POST /api/voice/turn': [json(200, view({ language: 'en-IN', version: 5, state: 'Clarification', reply: { text: 'Kitne rupaye?' }, audio: REPLY_AUDIO }))],
     });
     const { container } = renderScreen(adapters);
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
     expect(statusText(container)).toContain('Listening');
 
@@ -59,10 +74,11 @@ describe('voice conversation flow', () => {
     const recorder = createScriptedRecorder();
     const player = heldPlayer();
     installApi({
-      'POST /api/voice/session': [json(201, view())],
-      'POST /api/voice/turn': [json(200, view({ version: 2, state: 'Clarification', reply: { text: 'Kitne rupaye?' }, audio: REPLY_AUDIO }))],
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN' }))],
+      'POST /api/voice/turn': [json(200, view({ language: 'en-IN', version: 2, state: 'Clarification', reply: { text: 'Kitne rupaye?' }, audio: REPLY_AUDIO }))],
     });
     const { container } = renderScreen({ recorder, speech: createScriptedSpeech(['Ramesh ko 500']), player });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
     await press(findButton(container, 'Done speaking'));
     expect(statusText(container)).toContain('Speaking');
@@ -76,13 +92,14 @@ describe('voice conversation flow', () => {
   it('shows Saved and the balance only when the server reports a committed transaction', async () => {
     const adapters = { recorder: createScriptedRecorder(), speech: createScriptedSpeech(['Ramesh ko 500']), player: createFakePlayer() };
     installApi({
-      'POST /api/voice/session': [json(201, view())],
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN' }))],
       'POST /api/voice/turn': [json(200, view({
-        version: 2, state: 'Completed', reply: { text: 'Recorded.' }, committedTransactionId: 'tx-1',
+        language: 'en-IN', version: 2, state: 'Completed', reply: { text: 'Recorded.' }, committedTransactionId: 'tx-1',
         balance: { customerName: 'Ramesh', amountPaise: 50000 }, listenAfterSpeak: false,
       }))],
     });
     const { container } = renderScreen(adapters);
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
     await press(findButton(container, 'Done speaking'));
     expect(container.querySelector('#saved-heading')?.textContent).toBe('Saved');
@@ -93,21 +110,22 @@ describe('voice conversation flow', () => {
 
   it('never shows Saved without a committed transaction, even for a balance enquiry', async () => {
     installApi({
-      'POST /api/voice/session': [json(201, view())],
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN' }))],
       'POST /api/voice/turn': [
-        json(200, view({ version: 2, state: 'AwaitingConfirmation', reply: { text: 'Sahi hai?' }, listenAfterSpeak: false })),
-        json(200, view({ version: 3, state: 'Completed', reply: { text: 'Ramesh ka balance.' }, balance: { customerName: 'Ramesh', amountPaise: -2000 }, listenAfterSpeak: false })),
+        json(200, view({ language: 'en-IN', version: 2, state: 'AwaitingConfirmation', reply: { text: 'Sahi hai?' }, listenAfterSpeak: false })),
+        json(200, view({ language: 'en-IN', version: 3, state: 'Completed', reply: { text: 'Ramesh ka balance.' }, balance: { customerName: 'Ramesh', amountPaise: -2000 }, listenAfterSpeak: false })),
       ],
     });
     const { container } = renderScreen({ recorder: createScriptedRecorder(), speech: createScriptedSpeech(), player: createFakePlayer() });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
-    typeInto(typedInput(container), 'Ramesh ko 20 udhaar');
+    typeInto(await openTyping(container), 'Ramesh ko 20 udhaar');
     await press(findButton(container, 'Send'));
     expect(statusText(container)).toContain('Needs your answer');
     expect(container.querySelector('#saved-heading')).toBeNull();
     expect(container.textContent).not.toContain('Saved');
 
-    typeInto(typedInput(container), 'Ramesh ka balance');
+    typeInto(await openTyping(container), 'Ramesh ka balance');
     await press(findButton(container, 'Send'));
     expect(container.textContent).toContain('Ramesh has ₹20 advance');
     expect(container.querySelector('#saved-heading')).toBeNull();
@@ -117,15 +135,16 @@ describe('voice conversation flow', () => {
   it('keeps a committed result on screen when playback fails', async () => {
     const failingPlayer: VoicePlayer = { play: async () => { throw new Error('playback failed'); }, stop: () => undefined };
     installApi({
-      'POST /api/voice/session': [json(201, view())],
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN' }))],
       'POST /api/voice/turn': [json(200, view({
-        version: 2, state: 'Completed', reply: { text: 'Recorded.' }, audio: REPLY_AUDIO, committedTransactionId: 'tx-2',
+        language: 'en-IN', version: 2, state: 'Completed', reply: { text: 'Recorded.' }, audio: REPLY_AUDIO, committedTransactionId: 'tx-2',
         balance: { customerName: 'Ramesh', amountPaise: 50000 }, listenAfterSpeak: false,
       }))],
     });
     const { container } = renderScreen({ recorder: createScriptedRecorder(), speech: createScriptedSpeech(), player: failingPlayer });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
-    typeInto(typedInput(container), 'Ramesh ko 500');
+    typeInto(await openTyping(container), 'Ramesh ko 500');
     await press(findButton(container, 'Send'));
     expect(container.textContent).toContain('Recorded.');
     expect(container.querySelector('#saved-heading')?.textContent).toBe('Saved');
@@ -134,21 +153,22 @@ describe('voice conversation flow', () => {
 
   it('a version conflict refreshes the session, says so, and the next turn uses the refreshed version', async () => {
     const api = installApi({
-      'POST /api/voice/session': [json(201, view({ version: 1 }))],
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN', version: 1 }))],
       'POST /api/voice/turn': [
         apiError(409, 'version_conflict'),
-        json(200, view({ version: 4, state: 'Clarification', reply: { text: 'Kitne rupaye?' }, listenAfterSpeak: false })),
+        json(200, view({ language: 'en-IN', version: 4, state: 'Clarification', reply: { text: 'Kitne rupaye?' }, listenAfterSpeak: false })),
       ],
-      'GET /api/voice/session/:id': [json(200, view({ version: 3, state: 'Listening', listenAfterSpeak: false }))],
+      'GET /api/voice/session/:id': [json(200, view({ language: 'en-IN', version: 3, state: 'Listening', listenAfterSpeak: false }))],
     });
     const { container } = renderScreen({ recorder: createScriptedRecorder(), speech: createScriptedSpeech(), player: createFakePlayer() });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
-    typeInto(typedInput(container), 'Ramesh ko 500');
+    typeInto(await openTyping(container), 'Ramesh ko 500');
     await press(findButton(container, 'Send'));
     expect(api.count('GET /api/voice/session/:id')).toBe(1);
     expect(statusText(container)).toContain('refreshed');
 
-    typeInto(typedInput(container), 'Ramesh ko 500');
+    typeInto(await openTyping(container), 'Ramesh ko 500');
     await press(findButton(container, 'Send'));
     expect(api.lastBody('POST /api/voice/turn')).toEqual({ sessionId: SESSION_ID, version: 3, transcript: 'Ramesh ko 500' });
     expect(container.textContent).toContain('Kitne rupaye?');
@@ -156,12 +176,13 @@ describe('voice conversation flow', () => {
 
   it('410 says the session expired and offers a new conversation without sending more turns', async () => {
     const api = installApi({
-      'POST /api/voice/session': [json(201, view()), json(201, view())],
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN' })), json(201, view({ language: 'en-IN' }))],
       'POST /api/voice/turn': [apiError(410, 'session_expired')],
     });
     const { container } = renderScreen({ recorder: createScriptedRecorder(), speech: createScriptedSpeech(), player: createFakePlayer() });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
-    typeInto(typedInput(container), 'Ramesh ko 500');
+    typeInto(await openTyping(container), 'Ramesh ko 500');
     await press(findButton(container, 'Send'));
     expect(container.textContent).toContain('expired');
     expect(api.count('POST /api/voice/turn')).toBe(1);
@@ -174,6 +195,7 @@ describe('voice conversation flow', () => {
     const recorder = createScriptedRecorder();
     installApi({ 'POST /api/voice/session': [apiError(503, 'not_configured')] });
     const { container } = renderScreen({ recorder, speech: createScriptedSpeech(), player: createFakePlayer() });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
     expect(container.textContent).toContain('not set up');
     expect(container.querySelector('#typed-input')).toBeNull();
@@ -182,12 +204,13 @@ describe('voice conversation flow', () => {
 
   it('401 asks the user to start again', async () => {
     const api = installApi({
-      'POST /api/voice/session': [json(201, view()), json(201, view())],
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN' })), json(201, view({ language: 'en-IN' }))],
       'POST /api/voice/turn': [apiError(401, 'unauthorized')],
     });
     const { container } = renderScreen({ recorder: createScriptedRecorder(), speech: createScriptedSpeech(), player: createFakePlayer() });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
-    typeInto(typedInput(container), 'Ramesh ko 500');
+    typeInto(await openTyping(container), 'Ramesh ko 500');
     await press(findButton(container, 'Send'));
     expect(container.textContent).toContain('Start again');
     await press(findButton(container, 'Start a new conversation'));
@@ -196,12 +219,13 @@ describe('voice conversation flow', () => {
 
   it('a network failure offers retry that resends the same transcript and version', async () => {
     const api = installApi({
-      'POST /api/voice/session': [json(201, view({ version: 1 }))],
-      'POST /api/voice/turn': [new TypeError('fetch failed'), json(200, view({ version: 2, state: 'Clarification', reply: { text: 'Kitne rupaye?' }, listenAfterSpeak: false }))],
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN', version: 1 }))],
+      'POST /api/voice/turn': [new TypeError('fetch failed'), json(200, view({ language: 'en-IN', version: 2, state: 'Clarification', reply: { text: 'Kitne rupaye?' }, listenAfterSpeak: false }))],
     });
     const { container } = renderScreen({ recorder: createScriptedRecorder(), speech: createScriptedSpeech(), player: createFakePlayer() });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
-    typeInto(typedInput(container), 'Ramesh ko 500');
+    typeInto(await openTyping(container), 'Ramesh ko 500');
     await press(findButton(container, 'Send'));
     expect(container.textContent).toContain('Network problem');
 
@@ -214,15 +238,16 @@ describe('voice conversation flow', () => {
 
   it('a denied microphone explains the block, and typed input still runs a turn', async () => {
     const api = installApi({
-      'POST /api/voice/session': [json(201, view())],
-      'POST /api/voice/turn': [json(200, view({ version: 2, state: 'Clarification', reply: { text: 'Kitne rupaye?' }, listenAfterSpeak: false }))],
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN' }))],
+      'POST /api/voice/turn': [json(200, view({ language: 'en-IN', version: 2, state: 'Clarification', reply: { text: 'Kitne rupaye?' }, listenAfterSpeak: false }))],
     });
     const { container } = renderScreen({ recorder: deniedRecorder(), speech: createScriptedSpeech(), player: createFakePlayer() });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
     expect(container.textContent).toContain('Microphone access is blocked');
-    expect(findButton(container, 'Try microphone again')).toBeTruthy();
+    expect(findButton(container, 'Try mic again')).toBeTruthy();
 
-    typeInto(typedInput(container), 'Ramesh ko 500');
+    typeInto(await openTyping(container), 'Ramesh ko 500');
     await press(findButton(container, 'Send'));
     expect(api.lastBody('POST /api/voice/turn')).toEqual({ sessionId: SESSION_ID, version: 1, transcript: 'Ramesh ko 500' });
     expect(container.textContent).toContain('Kitne rupaye?');
@@ -230,11 +255,12 @@ describe('voice conversation flow', () => {
 
   it('an unreadable utterance says it did not catch that and sends no turn', async () => {
     const recorder = createScriptedRecorder();
-    const api = installApi({ 'POST /api/voice/session': [json(201, view())] });
+    const api = installApi({ 'POST /api/voice/session': [json(201, view({ language: 'en-IN' }))] });
     const { container } = renderScreen({ recorder, speech: createScriptedSpeech(), player: createFakePlayer() });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
     await press(findButton(container, 'Done speaking'));
-    expect(statusText(container)).toContain('Idle');
+    expect(statusText(container)).toContain('Ready');
     expect(container.textContent).toContain('did not catch that');
     expect(api.count('POST /api/voice/turn')).toBe(0);
   });
@@ -242,8 +268,9 @@ describe('voice conversation flow', () => {
   it('end conversation stops the microphone and playback, and discards the session', async () => {
     const recorder = createScriptedRecorder();
     const player = createFakePlayer();
-    installApi({ 'POST /api/voice/session': [json(201, view())] });
+    installApi({ 'POST /api/voice/session': [json(201, view({ language: 'en-IN' }))] });
     const { container } = renderScreen({ recorder, speech: createScriptedSpeech(), player });
+    await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
     expect(recorder.log.active).toBe(true);
     await press(findButton(container, 'End conversation'));
@@ -256,8 +283,9 @@ describe('voice conversation flow', () => {
 
   it('unmounting stops the microphone', async () => {
     const recorder = createScriptedRecorder();
-    installApi({ 'POST /api/voice/session': [json(201, view())] });
+    installApi({ 'POST /api/voice/session': [json(201, view({ language: 'en-IN' }))] });
     const screen = renderScreen({ recorder, speech: createScriptedSpeech(), player: createFakePlayer() });
+    await selectLanguage(screen.container, 'en-IN');
     await press(primaryButton(screen.container));
     expect(recorder.log.active).toBe(true);
     screen.unmount();
