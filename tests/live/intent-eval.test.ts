@@ -2,9 +2,9 @@ import { describe, it } from 'vitest';
 import fixtures from '../fixtures/utterances.json';
 import { createIntentParser } from '@/modules/intelligence/parser';
 
-describe.skipIf(process.env.RUN_LIVE_INTENT_EVAL !== '1' || !process.env.OPENROUTER_API_KEY)('live intent evaluation', () => {
+describe.skipIf(process.env.RUN_LIVE_INTENT_EVAL !== '1' || !process.env.SARVAM_API_KEY)('live intent evaluation', () => {
   it('reports intent and field accuracy', async () => {
-    const parser = createIntentParser({ apiKey: process.env.OPENROUTER_API_KEY! });
+    const parser = createIntentParser({ apiKey: process.env.SARVAM_API_KEY! });
     const counts: Record<string, { total: number; correct: number }> = {};
     let exact = 0;
     for (const fixture of fixtures) {

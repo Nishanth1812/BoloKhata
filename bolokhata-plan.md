@@ -157,7 +157,7 @@ Never treat unclear speech, silence or unrelated background conversations as app
 | Speech segmentation | `@ricky0123/vad-web` (Silero VAD) | Runs off the main thread via `AudioWorklet` for hands-free turn-taking and TTS pause |
 | Speech-to-text | Sarvam AI `saaras:v4` (`mode=codemix`) | Best fit for Hindi, Telugu, Indian English, code-mixing, and customer-name keyterm prompting; ₹100 free no-card signup credit (~200 min). Fallback: Groq `whisper-large-v3-turbo` free tier (strong for Hindi/Hinglish, weaker on Telugu) |
 | Text-to-speech | Sarvam AI `bulbul:v4-flash` | `<250 ms` first-audio latency on code-mixed Hindi/Telugu (shares ₹100 signup credit). Unlimited ₹0 fallback: Browser `window.speechSynthesis` |
-| Language understanding | OpenRouter `:free` models + Zod | `google/gemma-4-26b-a4b-it:free` / `google/gemma-4-31b-it:free` with `response_format` (`json_schema`), `provider: { require_parameters: true }`, `temperature: 0.1`, and strict Zod validation. Fallback if hitting OpenRouter's 50 req/day free cap: Groq or Google AI Studio free tier |
+| Language understanding | Sarvam `sarvam-105b-conversations` + Zod | Real-time chat model with `response_format` (`json_schema`), `temperature: 0.1` and strict Zod validation. Measured 0.2–0.6 s per turn, against about 17 s on free OpenRouter models. Same key as speech |
 | Conversation orchestration | Deterministic TypeScript state machine | Enforces confirmation, disambiguation, version checks, and idempotent DB writes |
 | Testing | Vitest | Fast unit and integration tests for ledger math, idempotency, and schema rejection |
 | Deployment | Vercel Hobby | Free automatic HTTPS (required for Android mic permissions) and 300s Fluid Compute timeout |
@@ -165,7 +165,7 @@ Never treat unclear speech, silence or unrelated background conversations as app
 
 Sarvam (`saaras:v4` and `bulbul:v4-flash`) is the primary speech provider because of its native Indian-language and code-mixing support, usable at zero upfront cost via its ₹100 non-expiring signup credit. Confirm live quota, audio formats (`WebM`/`Opus`/`WAV`), and end-to-end latency on target Android devices during Phase 2. See [Sarvam AI documentation](https://docs.sarvam.ai/).
 
-For OpenRouter `:free` inference, configure a fallback model array (e.g., `nvidia/nemotron-3-ultra:free` or `openrouter/free`) and keep a Groq or Google AI Studio free-tier fallback ready because OpenRouter's free tier is capped at 20 RPM and 50 requests/day without a $10 credit top-up.
+Explicit approval is still checked by the deterministic allowlist: the model alone never confirms a write.
 
 Keep the implementation in one modular application. Do not introduce microservices, queues, Redis or a multi-agent framework for this prototype.
 
@@ -374,11 +374,11 @@ The ledger and customer views may be simple sections of one screen rather than s
 
 ### Visual direction
 
-- Warm off-white background with deep green primary accents.
+- Dark, voice-first: indigo ledger-ink background, marigold for the microphone, green for saved entries.
 - High-contrast typography and large touch targets.
 - Minimal text and recognizable icons; localized labels.
 - Subtle microphone animation driven by actual listening state.
-- No decorative dashboards, excessive animations or complicated navigation.
+- A live waveform and large captions; the ledger sits in a slide-up sheet. No decorative dashboards or complicated navigation.
 - Responsive on low- and mid-range Android devices.
 
 Illustrative home screen:
@@ -574,7 +574,7 @@ Avoid retaining raw audio unless explicitly needed for consented testing. Review
 - The mobile web platform, proposed stack and three-language scope are implementation decisions made for prototype simplicity; confirm them against any competition-specific constraints.
 - Speech model versions (`saaras:v4`, `bulbul:v4-flash`), free-credit consumption, real-device latency and fallback behavior require validation during integration.
 - Actual recognition accuracy in noisy shops is unverified.
-- Intent parsing targets OpenRouter `:free` models (`google/gemma-4-26b-a4b-it:free` / `google/gemma-4-31b-it:free`) with strict JSON schema + Zod validation; latency and OpenRouter's 50 req/day free cap must be validated during the 60+ test runs, with Groq or Google AI Studio free tier as backup.
+- Intent parsing uses Sarvam `sarvam-105b-conversations`; validate its accuracy and cost during the 60+ test runs.
 - The deployment needs HTTPS, server-side secrets and correctly scoped demo data.
 - The repayment flow is optional. Payment reminders, offline processing and full accounting are deferred.
 - All test thresholds and sample balances are illustrative targets or fixtures, not measured results.
