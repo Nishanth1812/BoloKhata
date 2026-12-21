@@ -22,12 +22,14 @@ Speech providers live in `src/modules/speech`. Sarvam STT is primary; Groq `whis
 ```
 { sessionId, state, version, language, transcript, reply: {text, key} | null,
   audio: null, committedTransactionId: string | null,
+  draft: {customerName, amountPaise, priorBalancePaise, isNewCustomer} | null,
   balance?: {customerName, amountPaise}, listenAfterSpeak: boolean }
 ```
 
 - `version` increases on every applied turn. Clients send the version they last received.
 - `reply` is null on session start and on GET. `transcript` is null on GET.
 - `committedTransactionId` is set only when the session is `Completed` after a credit; it is looked up by the draft's idempotency key.
+- `draft` is non-null only when `state` is `AwaitingConfirmation`; it is derived from the stored pending draft without exposing customer IDs or idempotency keys. For a new customer, `isNewCustomer` is `true` and `priorBalancePaise` is `null`.
 - `balance` appears on the turn that produced a balance (balance inquiry or committed credit). `amountPaise` is signed: negative means the customer has an advance.
 - `audio` is null unless a `TextToSpeech` port is wired. A synthesis failure yields `audio: null` and never changes the commit result.
 
