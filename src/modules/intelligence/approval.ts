@@ -8,14 +8,17 @@ export function isExplicitApproval(transcript: string, language: 'hi-IN' | 'te-I
   if (tokens.some(t => negative.has(t))) return false;
   const fillers = new Set(['ji', 'bhai', 'sir', 'madam', 'please', 'na', 'thank', 'you', 'जी', 'भाई', 'jodo']);
   const common = ['ok', 'okay', 'yes'];
+  // Shopkeepers mix languages, so English mode takes Hindi yes too. Not bare 'ha' or 'ji': in English they can be laughter or filler.
+  const hindiYes = ['haan', 'han', 'haa', 'sahi', 'bilkul', 'kardo', 'हाँ', 'हां', 'सही', 'बिल्कुल'];
+  const hindiPhrases = ['kar do', 'theek hai', 'thik hai', 'sahi hai', 'ठीक है', 'सही है', 'कर दो'];
   const words: Record<typeof language, string[]> = {
-    'hi-IN': [...common, 'haan', 'han', 'ha', 'haa', 'ji', 'sahi', 'bilkul', 'kardo', 'हाँ', 'हां', 'जी', 'सही', 'बिल्कुल'],
+    'hi-IN': [...common, ...hindiYes, 'ha', 'ji', 'जी'],
     'te-IN': [...common, 'avunu', 'avnu', 'sare', 'sari', 'cheyyandi', 'cheyyi', 'sarenu', 'అవును', 'సరే', 'చేయండి', 'చెయ్యి'],
-    'en-IN': [...common, 'yeah', 'yep', 'correct', 'right', 'sure', 'confirm', 'confirmed'],
+    'en-IN': [...common, ...hindiYes, 'yeah', 'yep', 'correct', 'right', 'sure', 'confirm', 'confirmed'],
   };
   const phrases: Record<typeof language, string[]> = {
-    'hi-IN': ['kar do', 'theek hai', 'thik hai', 'sahi hai', 'ठीक है', 'सही है', 'कर दो'],
-    'te-IN': [], 'en-IN': ['do it', 'go ahead'],
+    'hi-IN': hindiPhrases,
+    'te-IN': [], 'en-IN': [...hindiPhrases, 'do it', 'go ahead'],
   };
   const approvals = new Set(words[language] ?? []);
   const allowedPhrases = new Set(phrases[language] ?? []);

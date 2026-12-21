@@ -1,4 +1,5 @@
 import { MESSAGE_KEYS } from '../../../src/modules/conversation';
+import { isExplicitApproval } from '../../../src/modules/intelligence/approval';
 import { describe, expect, it } from 'vitest';
 import { formatMessage, formatSpokenAmount, UnspeakableNameError } from '../../../src/modules/messages';
 
@@ -8,9 +9,9 @@ describe('spoken messages', () => {
     expect(formatSpokenAmount(80050, 'hi-IN')).toBe('800 रुपये 50 पैसे');
     expect(() => formatSpokenAmount(-1, 'en-IN')).toThrow();
   });
-  it('reads back and confirms the correct amount', () => {
-    expect(formatMessage('readback', { customer: { kind: 'existing', name: 'Ramesh' }, amountPaise: 45000, priorBalancePaise: 80000 }, 'hi-IN')).toBe('Ramesh का पहले से 800 रुपये उधार है। क्या मैं 450 रुपये और जोड़ दूं?');
-    expect(formatMessage('committed', { customerName: 'Ramesh', amountPaise: 45000, balancePaise: 125000 }, 'en-IN')).toBe('Added 450 rupees. Ramesh now owes a total of 1,250 rupees.');
+  it('reads back and confirms the correct amount with the new total', () => {
+    expect(formatMessage('readback', { customer: { kind: 'existing', name: 'Ramesh' }, amountPaise: 45000, priorBalancePaise: 80000 }, 'hi-IN')).toBe('Ramesh का 800 रुपये बाकी है। 450 रुपये जोड़ने पर कुल 1,250 रुपये होगा। जोड़ दूं?');
+    expect(formatMessage('committed', { customerName: 'Ramesh', amountPaise: 45000, balancePaise: 125000 }, 'en-IN')).toBe('Added 450 rupees. Ramesh now owes 1,250 rupees.');
   });
 });
 
@@ -45,17 +46,17 @@ it('formats spoken effects from confirmed and corrected transactions', async () 
     if (corrected) send({ type: 'UserIntent', version: session.version, intent: intent('correct_transaction', null, 35000) });
     send({ type: 'UserIntent', version: session.version, intent: intent('confirm_transaction', null, null) });
     send({ type: 'CommitSucceeded', idempotencyKey: 'key', attempt: 1, transactionId: 't', balancePaise: corrected ? 115000 : 125000 });
-    if (corrected) expect(speak.filter(line => line.startsWith('Added'))).not.toContain('Added 450 rupees. Ramesh now owes a total of 1,250 rupees.');
-    expect(speak.at(-1)).toBe(corrected ? 'Added 350 rupees. Ramesh now owes a total of 1,150 rupees.' : 'Added 450 rupees. Ramesh now owes a total of 1,250 rupees.');
+    if (corrected) expect(speak.filter(line => line.startsWith('Added'))).not.toContain('Added 450 rupees. Ramesh now owes 1,250 rupees.');
+    expect(speak.at(-1)).toBe(corrected ? 'Added 350 rupees. Ramesh now owes 1,150 rupees.' : 'Added 450 rupees. Ramesh now owes 1,250 rupees.');
   }
 });
 
 describe('exact dialogues', () => {
   const draft = (amountPaise: number, priorBalancePaise: number | null = null, kind = 'existing') => ({ customer: { kind, name: 'Ramesh' }, amountPaise, priorBalancePaise });
   const scenarios = [
-    ['hi-IN', 'Ramesh का पहले से 800 रुपये उधार है। क्या मैं 450 रुपये और जोड़ दूं?', 'Ramesh के नाम पर 450 रुपये जोड़ दूं?', 'ठीक है। Ramesh के नाम पर 350 रुपये जोड़ दूं?', '450 रुपये जोड़ दिए हैं। Ramesh का कुल उधार अब 1,250 रुपये है।', '350 रुपये जोड़ दिए हैं। Ramesh का कुल उधार अब 1,150 रुपये है।', 'यह नए ग्राहक हैं। Ramesh के नाम पर 450 रुपये जोड़ दूं?', 'ये नाम मिले: Anita, घर। इनमें से कौन हैं?'],
-    ['en-IN', 'Ramesh already owes 800 rupees. Add another 450 rupees?', 'Add 450 rupees for Ramesh?', 'Okay. Add 350 rupees for Ramesh?', 'Added 450 rupees. Ramesh now owes a total of 1,250 rupees.', 'Added 350 rupees. Ramesh now owes a total of 1,150 rupees.', 'This is a new customer. Add 450 rupees for Ramesh?', 'I found these names: Anita, घर. Which one?'],
-    ['te-IN', 'Ramesh ఇప్పటికే 800 రూపాయలు బాకీ ఉన్నారు. మరో 450 రూపాయలు చేర్చనా?', 'Ramesh పేరుతో 450 రూపాయలు చేర్చనా?', 'సరే. Ramesh పేరుతో 350 రూపాయలు చేర్చనా?', '450 రూపాయలు చేర్చాను. Ramesh మొత్తం బాకీ ఇప్పుడు 1,250 రూపాయలు.', '350 రూపాయలు చేర్చాను. Ramesh మొత్తం బాకీ ఇప్పుడు 1,150 రూపాయలు.', 'ఇది కొత్త కస్టమర్. Ramesh పేరుతో 450 రూపాయలు చేర్చనా?', 'ఈ పేర్లు కనిపించాయి: Anita, ఇంటి. వీరిలో ఎవరు?'],
+    ['hi-IN', 'Ramesh का 800 रुपये बाकी है। 450 रुपये जोड़ने पर कुल 1,250 रुपये होगा। जोड़ दूं?', 'Ramesh के खाते में 450 रुपये जोड़ दूं?', 'अच्छा। Ramesh के खाते में 350 रुपये जोड़ दूं?', '450 रुपये जोड़ दिए हैं। Ramesh का कुल बाकी अब 1,250 रुपये है।', '350 रुपये जोड़ दिए हैं। Ramesh का कुल बाकी अब 1,150 रुपये है।', 'ये नए ग्राहक हैं। Ramesh के खाते में 450 रुपये जोड़ दूं?', 'ये नाम मिले: Anita, घर। इनमें से कौन?'],
+    ['en-IN', 'Ramesh owes 800 rupees. With 450 rupees more, total is 1,250 rupees. Add it?', 'Add 450 rupees for Ramesh?', 'Got it. Add 350 rupees for Ramesh?', 'Added 450 rupees. Ramesh now owes 1,250 rupees.', 'Added 350 rupees. Ramesh now owes 1,150 rupees.', 'New customer. Add 450 rupees for Ramesh?', 'I found these names: Anita, घर. Which one?'],
+    ['te-IN', 'Ramesh బాకీ 800 రూపాయలు ఉంది. 450 రూపాయలు కలిపితే మొత్తం 1,250 రూపాయలు. చేర్చనా?', 'Ramesh ఖాతాలో 450 రూపాయలు చేర్చనా?', 'అలాగే. Ramesh ఖాతాలో 350 రూపాయలు చేర్చనా?', '450 రూపాయలు చేర్చాను. Ramesh మొత్తం బాకీ ఇప్పుడు 1,250 రూపాయలు.', '350 రూపాయలు చేర్చాను. Ramesh మొత్తం బాకీ ఇప్పుడు 1,150 రూపాయలు.', 'Ramesh కొత్త కస్టమర్. 450 రూపాయలు చేర్చనా?', 'ఈ పేర్లు ఉన్నాయి: Anita, ఇంటి. వీరిలో ఎవరు?'],
   ] as const;
   it.each(scenarios)('%s', (lang, happy, first, correction, committed, corrected, newCustomer, alias) => {
     expect(formatMessage('readback', draft(45000, 80000), lang)).toBe(happy);
@@ -66,6 +67,55 @@ describe('exact dialogues', () => {
     expect(formatMessage('readback', draft(45000, null, 'new'), lang)).toBe(newCustomer);
     expect(formatMessage('ask_alias', { candidates: [{ alias: 'Anita' }, { alias: lang === 'te-IN' ? 'ఇంటి' : 'घर' }] }, lang)).toBe(alias);
   });
+});
+
+describe('readback totals and approval-echo safety', () => {
+  const questionKeys = ['ask_amount', 'ask_customer', 'ask_alias', 'ask_create_customer', 'readback', 'readback_after_correction', 'repeat_request'] as const;
+  for (const lang of ['hi-IN', 'te-IN', 'en-IN'] as const) {
+    it(`${lang} states the new total after the new amount when prior balance exists`, () => {
+      const text = formatMessage('readback', { customer: { kind: 'existing', name: 'Ramesh' }, amountPaise: 45050, priorBalancePaise: 80025 }, lang);
+      const amount = formatSpokenAmount(45050, lang);
+      const total = formatSpokenAmount(125075, lang);
+      expect(text.indexOf(amount)).toBeGreaterThan(-1);
+      expect(text.indexOf(total)).toBeGreaterThan(text.indexOf(amount));
+      expect(text.trim().endsWith('?')).toBe(true);
+    });
+
+    it(`${lang} handles advance readbacks accurately without unsafe total wording`, () => {
+      const stillAdvance = formatMessage('readback', { customer: { kind: 'existing', name: 'Ramesh' }, amountPaise: 20000, priorBalancePaise: -50000 }, lang);
+      expect(stillAdvance).toContain(formatSpokenAmount(50000, lang));
+      expect(stillAdvance).toContain(formatSpokenAmount(30000, lang));
+      const turnsDue = formatMessage('readback', { customer: { kind: 'existing', name: 'Ramesh' }, amountPaise: 80000, priorBalancePaise: -50000 }, lang);
+      expect(turnsDue).toContain(formatSpokenAmount(30000, lang));
+    });
+
+    it(`${lang} never puts approval-allowlist words in questions`, () => {
+      const sampleParams = [
+        { customer: { kind: 'existing', name: 'Ramesh' }, amountPaise: 45000, priorBalancePaise: 80000, name: 'Ramesh', candidates: [{ alias: 'Anita' }, { alias: 'Sunita' }] },
+        { customer: { kind: 'existing', name: 'Ramesh' }, amountPaise: 45000, priorBalancePaise: null, name: 'Ramesh', candidates: [{ alias: 'Anita' }] },
+        { customer: { kind: 'new', name: 'Mohan' }, amountPaise: 10000, priorBalancePaise: null, name: 'Mohan', candidates: [] },
+        { customer: { kind: 'existing', name: 'Ramesh' }, amountPaise: 20000, priorBalancePaise: -50000, name: 'Ramesh', candidates: [] },
+      ];
+      for (const key of questionKeys) {
+        for (const p of sampleParams) {
+          const message = formatMessage(key, p, lang);
+          expect(isExplicitApproval(message, lang)).toBe(false);
+          const clauses = message.split(/[.।?,:]+/u).map(s => s.trim()).filter(Boolean);
+          for (const clause of clauses) {
+            expect(isExplicitApproval(clause, lang), `${lang} ${key} clause "${clause}" matched approval`).toBe(false);
+            const tokens = clause.split(/\s+/u).filter(Boolean);
+            for (const token of tokens) {
+              expect(isExplicitApproval(token, lang), `${lang} ${key} token "${token}" matched approval`).toBe(false);
+            }
+            for (let i = 0; i + 1 < tokens.length; i++) {
+              const pair = `${tokens[i]} ${tokens[i + 1]}`;
+              expect(isExplicitApproval(pair, lang), `${lang} ${key} pair "${pair}" matched approval`).toBe(false);
+            }
+          }
+        }
+      }
+    });
+  }
 });
 
 describe('safety and sanitization', () => {
@@ -161,5 +211,5 @@ it('formats a verified negative balance after the engine completes the commit', 
   expect(result.session.state).toBe('Completed');
   const speech = result.effects.find(effect => effect.type === 'Speak');
   expect(speech?.type).toBe('Speak');
-  if (speech?.type === 'Speak') expect(formatMessage(speech.key, speech.params, 'hi-IN')).toBe('450 रुपये जोड़ दिए हैं। Ramesh के पास अब 800 रुपये 50 पैसे अग्रिम हैं।');
+  if (speech?.type === 'Speak') expect(formatMessage(speech.key, speech.params, 'hi-IN')).toBe('450 रुपये जोड़ दिए हैं। Ramesh के पास अब 800 रुपये 50 पैसे अग्रिम है।');
 });

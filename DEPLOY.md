@@ -30,8 +30,7 @@ Set these in Vercel → Settings → Environment Variables (Production). Names m
 | Variable | What it is |
 |---|---|
 | `DATABASE_URL` | Neon **pooled** string, with `sslmode=require` |
-| `SARVAM_API_KEY` | Sarvam API key (speech) |
-| `OPENROUTER_API_KEY` | OpenRouter key (intent parser) |
+| `SARVAM_API_KEY` | Sarvam API key (speech and intent parser) |
 | `GROQ_API_KEY` | Groq key (speech fallback) |
 | `WORKSPACE_COOKIE_SECRET` | Random string, **at least 32 characters** |
 

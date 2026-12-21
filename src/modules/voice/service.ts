@@ -11,9 +11,16 @@ import type { AudioPayload, CommitCreditResult, Language, TextToSpeech, VoiceSto
 
 export type IntentParser = { parseUtterance(input: ParserInput): Promise<ParseResult> };
 export type Reply = { key: MessageKey; text: string };
+export type DraftView = {
+  customerName: string;
+  amountPaise: number;
+  priorBalancePaise: number | null;
+  isNewCustomer: boolean;
+};
 export type SessionView = {
   sessionId: string; state: State; version: number; language: Language; transcript: string | null;
   reply: Reply | null; audio: AudioPayload | null; committedTransactionId: string | null;
+  draft: DraftView | null;
   balance?: { customerName: string; amountPaise: number }; listenAfterSpeak: boolean;
 };
 export type VoiceServiceDeps = {
@@ -67,6 +74,19 @@ function isSpeakableName(name: string, language: Language): boolean {
   }
 }
 
+function draftOf(s: Session): DraftView | null {
+  if (s.state !== 'AwaitingConfirmation') return null;
+  const pending = s.pending;
+  if (!pending?.customer || pending.amountPaise === null) return null;
+  const isNewCustomer = pending.customer.kind === 'new';
+  return {
+    customerName: pending.customer.name,
+    amountPaise: pending.amountPaise,
+    priorBalancePaise: isNewCustomer ? null : pending.priorBalancePaise,
+    isNewCustomer,
+  };
+}
+
 export function createVoiceService(deps: VoiceServiceDeps) {
   const { store, parser } = deps;
   const clock = deps.now ?? Date.now;
@@ -93,6 +113,7 @@ export function createVoiceService(deps: VoiceServiceDeps) {
     return {
       sessionId: s.id, state: s.state, version: s.version, language: languageOf(s),
       transcript: extra.transcript ?? null, reply, audio, committedTransactionId: committed?.id ?? null,
+      draft: draftOf(s),
       ...(extra.balance ? { balance: extra.balance } : {}), listenAfterSpeak: extra.listen ?? false,
     };
   }

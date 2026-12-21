@@ -7,7 +7,7 @@ import { asRecord, postJson } from './provider-http';
  * Request shapes confirmed against docs.sarvam.ai (speech-to-text and text-to-speech REST guides):
  * - STT: POST multipart/form-data, `api-subscription-key` header, fields `file`, `model=saaras:v4`,
  *   `mode=codemix`, `language_code` (BCP-47). Response JSON `{request_id, transcript, language_code, language_probability}`.
- * - TTS: POST JSON `{text, language_code, model=bulbul:v4-flash, speaker, output_audio_codec=wav}`.
+ * - TTS: POST JSON `{text, language_code, model=bulbul:v4-flash, speaker, output_audio_codec=wav, pace=1.05, speech_sample_rate=24000}`.
  *   Response JSON `{request_id, audios: [base64, ...]}` with WAV audio by default.
  */
 const STT_ENDPOINT = 'https://api.sarvam.ai/speech-to-text';
@@ -70,6 +70,8 @@ export function createSarvamTextToSpeech(options: SarvamOptions): TextToSpeech {
           model: TTS_MODEL,
           speaker: TTS_SPEAKERS[language],
           output_audio_codec: 'wav',
+          pace: 1.05,
+          speech_sample_rate: 24000,
         }),
       }, options.timeoutMs));
       const audios = data?.audios;

@@ -107,15 +107,19 @@ export async function press(element: HTMLElement) {
 }
 
 export function findButton(container: HTMLElement, label: string | RegExp): HTMLButtonElement {
-  const match = Array.from(container.querySelectorAll('button')).find((button) =>
-    typeof label === 'string' ? button.textContent?.trim() === label : label.test(button.textContent ?? ''),
-  );
+  const match = Array.from(container.querySelectorAll('button')).find((button) => {
+    const text = button.textContent?.trim() ?? '';
+    const aria = button.getAttribute('aria-label') ?? '';
+    return typeof label === 'string' ? text === label || aria === label : label.test(text) || label.test(aria);
+  });
   if (!match) throw new Error(`no button labelled ${String(label)}`);
   return match;
 }
 
 export function primaryButton(container: HTMLElement): HTMLButtonElement {
-  const primary = container.querySelector<HTMLButtonElement>('section[aria-label="Voice control"] button');
+  const primary = container.querySelector<HTMLButtonElement>(
+    'section[aria-label="Voice control"] button, section[aria-label="आवाज़ नियंत्रण"] button, section[aria-label="వాయిస్ నియంత్రణ"] button',
+  );
   if (!primary) throw new Error('no primary control');
   return primary;
 }
@@ -136,6 +140,27 @@ export function typedInput(container: HTMLElement): HTMLInputElement {
   const input = container.querySelector<HTMLInputElement>('#typed-input');
   if (!input) throw new Error('typed input not shown');
   return input;
+}
+
+export async function openTyping(container: HTMLElement): Promise<HTMLInputElement> {
+  if (!container.querySelector('#typed-input')) {
+    await press(findButton(container, /^(Type instead|लिखकर बताएं|బదులుగా టైప్ చేయండి)$/));
+  }
+  return typedInput(container);
+}
+
+export async function openLedgerSheet(container: HTMLElement): Promise<HTMLDialogElement> {
+  await press(findButton(container, /^(Ledger|खाता|ఖాతా)$/));
+  const dialog = container.querySelector<HTMLDialogElement>('dialog');
+  if (!dialog) throw new Error('ledger sheet dialog not found');
+  return dialog;
+}
+
+/** Switches to English before starting a session for tests that assert English voice copy. */
+export async function selectLanguage(container: HTMLElement, code: 'hi-IN' | 'te-IN' | 'en-IN') {
+  const radio = container.querySelector<HTMLInputElement>(`input[name="language"][value="${code}"]`);
+  if (!radio) throw new Error(`no language radio for ${code}`);
+  await press(radio);
 }
 
 /** Polls a check across event-loop turns so asynchronous UI updates land inside act. */

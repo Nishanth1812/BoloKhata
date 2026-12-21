@@ -4,59 +4,82 @@ Placeholders in braces represent sanitized names, formatted amounts, or aliases.
 
 ## Hindi
 
-- ask_amount: `कितने रुपये उधार दिए?` — Check natural phrasing.
-- ask_customer: `ग्राहक का नाम क्या है?` — Check register.
-- ask_alias: `ये नाम मिले: {aliases}। इनमें से कौन हैं?` — Check whether this clearly distinguishes aliases.
-- ask_create_customer: `{name} नाम का ग्राहक नहीं मिला। क्या नया ग्राहक जोड़ूं?` — Check register and gender.
-- readback, existing with balance: `{name} का पहले से {prior} उधार है। क्या मैं {amount} और जोड़ दूं?` — Check उधार and जोड़ दूं.
-- readback, existing without balance: `{name} के नाम पर {amount} जोड़ दूं?` — Check natural word order.
-- readback, new: `यह नए ग्राहक हैं। {name} के नाम पर {amount} जोड़ दूं?` — Check honorific agreement.
-- readback_after_correction: `ठीक है। {readback}` — Check acknowledgement.
-- cancelled: `ठीक है, रद्द कर दिया।` — Check register.
-- committed: `{amount} जोड़ दिए हैं। {name} का कुल उधार अब {balance} है।` — Check agreement and tense.
-- balance, positive: `{name} का कुल उधार {balance} है।` — Check उधार usage.
-- balance, zero: `{name} का कोई उधार नहीं है।` — Check natural phrasing.
-- repeat_request: `समझ नहीं आया। कृपया फिर से बोलें।` — Check politeness.
+- ask_amount: `कितने रुपये उधार लिखूं?` — Check natural phrasing.
+- ask_customer: `किसका नाम लिखना है?` — Check register.
+- ask_alias: `ये नाम मिले: {aliases}। इनमें से कौन?` — Check whether this clearly distinguishes aliases.
+- ask_create_customer: `{name} नाम का खाता नहीं है। नया खाता बना दूं?` — Check register and warmth.
+- readback, existing with balance: `{name} का {prior} बाकी है। {amount} जोड़ने पर कुल {total} होगा। जोड़ दूं?` — Check बाकी, कुल and जोड़ दूं.
+- readback, existing with advance (remaining advance): `{name} के पास {prior} अग्रिम है। {amount} जोड़ने पर {total} अग्रिम बचेगा। जोड़ दूं?` — Check अग्रिम phrasing.
+- readback, existing with advance (settled to zero): `{name} के पास {prior} अग्रिम है। {amount} जोड़ने पर हिसाब बराबर होगा। जोड़ दूं?` — Check हिसाब बराबर phrasing.
+- readback, existing with advance (turns due): `{name} के पास {prior} अग्रिम है। {amount} जोड़ने पर {total} बाकी होगा। जोड़ दूं?` — Check अग्रिम to बाकी transition.
+- readback, existing without balance: `{name} के खाते में {amount} जोड़ दूं?` — Check natural word order.
+- readback, new: `ये नए ग्राहक हैं। {name} के खाते में {amount} जोड़ दूं?` — Check honorific agreement.
+- readback_after_correction: `अच्छा। {readback}` — Check acknowledgement (must not use approval words).
+- cancelled: `ठीक है, कुछ नहीं लिखा।` — Check register.
+- committed: `{amount} जोड़ दिए हैं। {name} का कुल बाकी अब {balance} है।` — Check agreement and tense.
+- committed (advance): `{amount} जोड़ दिए हैं। {name} के पास अब {balance} अग्रिम है।` — Check अग्रिम wording.
+- balance, positive: `{name} का कुल बाकी {balance} है।` — Check बाकी usage.
+- balance, zero: `{name} का कोई बाकी नहीं है।` — Check natural phrasing.
+- balance, advance: `{name} के पास {balance} अग्रिम है।` — Check अग्रिम wording.
+- repeat_request: `माफ़ कीजिए, समझ नहीं आया। एक बार फिर बोलें।` — Check politeness.
 - unsupported_language: `कृपया हिंदी, तेलुगु या अंग्रेज़ी में बोलें। దయచేసి హిందీ, తెలుగు లేదా ఆంగ్లంలో మాట్లాడండి. Please speak in Hindi, Telugu or English.` — Check language names and register; the complete message also contains Telugu and English.
-- repayment_unsupported: `अभी उधार चुकाने की सुविधा नहीं है। कुछ भी दर्ज नहीं हुआ।` — Check clarity.
-- commit_failed: `कुछ भी सेव नहीं हुआ। कृपया फिर से कोशिश करें।` — Check loanword सेव.
-- commit_uncertain_retrying: `पता नहीं सेव हुआ या नहीं। दोबारा दर्ज होने से बचाने के लिए फिर कोशिश करने से पहले जांच करूंगा।` — Check gender, loanword, and clarity.
-- session_expired: `सत्र समाप्त हो गया। फिर शुरू करने के लिए माइक्रोफोन दबाएं।` — Check सत्र and माइक्रोफोन.
+- repayment_unsupported: `अभी जमा लिखने की सुविधा नहीं है। कुछ भी सेव नहीं हुआ।` — Check जमा clarity.
+- commit_failed: `कुछ भी सेव नहीं हुआ। कृपया फिर कोशिश करें।` — Check loanword सेव.
+- commit_uncertain_retrying: `अभी पक्का नहीं कि सेव हुआ या नहीं। दोबारा न लिखे, इसलिए पहले जांच करूंगा।` — Check gender, loanword, and clarity.
+- session_expired: `बातचीत का समय खत्म हो गया। फिर शुरू करने के लिए माइक दबाएं।` — Check बातचीत and माइक.
 - amount units: `{rupees} रुपया/रुपये {paise} पैसा/पैसे` (paise omitted when zero) — Check singular and fractional agreement.
 
 ## Telugu
 
-- ask_amount: `ఎంత అప్పుగా ఇచ్చారు?` — Check natural register.
-- ask_customer: `కస్టమర్ పేరు ఏమిటి?` — Check loanword కస్టమర్.
-- ask_alias: `ఈ పేర్లు కనిపించాయి: {aliases}. వీరిలో ఎవరు?` — Check whether aliases are clear.
-- ask_create_customer: `{name} అనే కస్టమర్ కనిపించలేదు. కొత్త కస్టమర్‌ను చేర్చనా?` — Check loanword and word order.
-- readback, existing with balance: `{name} ఇప్పటికే {prior} బాకీ ఉన్నారు. మరో {amount} చేర్చనా?` — Check agreement and బాకీ.
-- readback, existing without balance: `{name} పేరుతో {amount} చేర్చనా?` — Check word order.
-- readback, new: `ఇది కొత్త కస్టమర్. {name} పేరుతో {amount} చేర్చనా?` — Check demonstrative and loanword.
-- readback_after_correction: `సరే. {readback}` — Check acknowledgement.
-- cancelled: `సరే, రద్దు చేశాను.` — Check register.
+- ask_amount: `ఎంత బాకీ రాయాలి?` — Check natural register.
+- ask_customer: `ఎవరి పేరు రాయాలి?` — Check natural spoken phrasing.
+- ask_alias: `ఈ పేర్లు ఉన్నాయి: {aliases}. వీరిలో ఎవరు?` — Check whether aliases are clear.
+- ask_create_customer: `{name} ఖాతా లేదు. కొత్త ఖాతా తెరవనా?` — Check word order and warmth.
+- readback, existing with balance: `{name} బాకీ {prior} ఉంది. {amount} కలిపితే మొత్తం {total}. చేర్చనా?` — Check బాకీ, కలిపితే and చేర్చనా.
+- readback, existing with advance (remaining advance): `{name} దగ్గర {prior} ముందస్తు ఉంది. {amount} కలిపితే {total} ముందస్తు మిగులుతుంది. చేర్చనా?` — Check ముందస్తు phrasing.
+- readback, existing with advance (settled to zero): `{name} దగ్గర {prior} ముందస్తు ఉంది. {amount} కలిపితే ఖాతా సరిపోతుంది. చేర్చనా?` — Check ఖాతా సరిపోతుంది phrasing.
+- readback, existing with advance (turns due): `{name} దగ్గర {prior} ముందస్తు ఉంది. {amount} కలిపితే {total} బాకీ అవుతుంది. చేర్చనా?` — Check ముందస్తు to బాకీ transition.
+- readback, existing without balance: `{name} ఖాతాలో {amount} చేర్చనా?` — Check word order.
+- readback, new: `{name} కొత్త కస్టమర్. {amount} చేర్చనా?` — Check loanword and naturalness.
+- readback_after_correction: `అలాగే. {readback}` — Check acknowledgement (must not use approval words).
+- cancelled: `సరే, ఏమీ రాయలేదు.` — Check register.
 - committed: `{amount} చేర్చాను. {name} మొత్తం బాకీ ఇప్పుడు {balance}.` — Check word order and natural tense.
+- committed (advance): `{amount} చేర్చాను. {name} దగ్గర ఇప్పుడు {balance} ముందస్తు ఉంది.` — Check ముందస్తు wording.
 - balance, positive: `{name} మొత్తం బాకీ {balance}.` — Check possessive phrasing.
 - balance, zero: `{name} బాకీ ఏమీ లేదు.` — Check possessive phrasing.
-- repeat_request: `అర్థం కాలేదు. దయచేసి మళ్లీ చెప్పండి.` — Check politeness.
+- balance, advance: `{name} దగ్గర {balance} ముందస్తు ఉంది.` — Check possessive wording.
+- repeat_request: `క్షమించండి, అర్థం కాలేదు. మళ్లీ చెప్పండి.` — Check politeness.
 - unsupported_language: `कृपया हिंदी, तेलुगु या अंग्रेज़ी में बोलें। దయచేసి హిందీ, తెలుగు లేదా ఆంగ్లంలో మాట్లాడండి. Please speak in Hindi, Telugu or English.` — Check language names; the complete message also contains Hindi and English.
-- repayment_unsupported: `అప్పు తిరిగి చెల్లింపులు ఇంకా అందుబాటులో లేవు. ఏమీ నమోదు కాలేదు.` — Check phrasing for repayments.
-- commit_failed: `ఏమీ సేవ్ కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.` — Check loanword సేవ్.
-- commit_uncertain_retrying: `సేవ్ అయిందో లేదో తెలియదు. రెండుసార్లు నమోదు కాకుండా మళ్లీ ప్రయత్నించే ముందు తనిఖీ చేస్తాను.` — Check loanword, clarity and word order.
-- session_expired: `సమయం ముగిసింది. మళ్లీ మొదలుపెట్టడానికి మైక్రోఫోన్ నొక్కండి.` — Check whether సమయం expresses session expiry.
+- repayment_unsupported: `జమ రాసే సౌకర్యం ఇంకా లేదు. ఏమీ సేవ్ కాలేదు.` — Check phrasing for repayments.
+- commit_failed: `ఏమీ సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి.` — Check loanword సేవ్.
+- commit_uncertain_retrying: `సేవ్ అయిందో లేదో పక్కాగా తెలియదు. రెండుసార్లు రాయకుండా ఉండేందుకు ముందు తనిఖీ చేస్తాను.` — Check loanword, clarity and word order.
+- session_expired: `మాటల సమయం ముగిసింది. మళ్లీ మొదలుపెట్టడానికి మైక్ నొక్కండి.` — Check whether మాటల సమయం expresses session expiry naturally.
 - amount units: `{rupees} రూపాయి/రూపాయలు {paise} పైసా/పైసలు` (paise omitted when zero) — Check singular and fractional agreement.
 
-## New and changed strings — needs native review
+## English
 
-- NEW, Hindi committed advance: `{amount} जोड़ दिए हैं। {name} के पास अब {balance} अग्रिम हैं।` — Check अग्रिम, number agreement and word order.
-- NEW, Hindi balance advance: `{name} के पास {balance} अग्रिम हैं।` — Check अग्रिम and number agreement.
-- NEW, Telugu committed advance: `{amount} చేర్చాను. {name} వద్ద ఇప్పుడు {balance} ముందస్తు మొత్తం ఉంది.` — Check ముందస్తు మొత్తం and word order.
-- NEW, Telugu balance advance: `{name} వద్ద {balance} ముందస్తు మొత్తం ఉంది.` — Check possessive wording.
-- NEW, English committed advance: `Added {amount}. {name} now has an advance of {balance}.` — Check whether “advance” is clear.
-- NEW, English balance advance: `{name} has an advance of {balance}.` — Check whether “advance” is clear.
-- CHANGED, Hindi units: `1 रुपया`, `{N} रुपये`, `1 पैसा`, `{N} पैसे` — Check singular and plural agreement.
-- CHANGED, Telugu units: `1 రూపాయి`, `{N} రూపాయలు`, `1 పైసా`, `{N} పైసలు` — Check singular and plural agreement.
-- CHANGED, English units: `1 rupee`, `{N} rupees`, `1 paisa`, `{N} paise` — Check singular and plural agreement.
+- ask_amount: `How much should I add?`
+- ask_customer: `Which customer is this for?`
+- ask_alias: `I found these names: {aliases}. Which one?`
+- ask_create_customer: `No account for {name}. Create a new one?`
+- readback, existing with balance: `{name} owes {prior}. With {amount} more, total is {total}. Add it?`
+- readback, existing with advance (remaining advance): `{name} has {prior} advance. With {amount} added, {total} advance stays. Add it?`
+- readback, existing with advance (settled to zero): `{name} has {prior} advance. Adding {amount} settles it to zero. Add it?`
+- readback, existing with advance (turns due): `{name} has {prior} advance. With {amount} added, {total} is due. Add it?`
+- readback, existing without balance: `Add {amount} for {name}?`
+- readback, new: `New customer. Add {amount} for {name}?`
+- readback_after_correction: `Got it. {readback}` — Avoids approval words like `Okay`.
+- cancelled: `Cancelled. Nothing was saved.`
+- committed: `Added {amount}. {name} now owes {balance}.`
+- committed (advance): `Added {amount}. {name} now has {balance} advance.`
+- balance, positive: `{name} owes {balance}.`
+- balance, zero: `{name} has no pending balance.`
+- balance, advance: `{name} has {balance} advance.`
+- repeat_request: `Sorry, I missed that. Could you say it again?`
+- repayment_unsupported: `Repayments are not ready yet. Nothing was saved.`
+- commit_failed: `Nothing was saved. Please try again.`
+- commit_uncertain_retrying: `I cannot tell if that saved yet. I will check first to avoid adding it twice.`
+- session_expired: `This chat ended. Tap the mic to start again.`
 
 ## UI strings
 
