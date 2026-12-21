@@ -83,6 +83,9 @@ describe('voice conversation flow', () => {
     await press(findButton(container, 'Done speaking'));
     expect(statusText(container)).toContain('Speaking');
     expect(recorder.log.starts).toBe(1);
+    const micBtn = primaryButton(container);
+    expect(micBtn.className).not.toMatch(/opacity-/);
+    expect(micBtn.querySelector('svg path[d="M11 5L6 9H3v6h3l5 4V5z"]')).toBeTruthy();
 
     await act(async () => player.finish());
     await waitFor(() => expect(recorder.log.starts).toBe(2));
@@ -279,6 +282,51 @@ describe('voice conversation flow', () => {
     expect(player.stopped).toBeGreaterThan(0);
     expect(container.querySelector('#typed-input')).toBeNull();
     expect(findButton(container, 'Tap to start')).toBeTruthy();
+  });
+
+  it('shows the spoken-only confirmation card while awaiting confirmation and hides it after commit', async () => {
+    installApi({
+      'POST /api/voice/session': [json(201, view({ language: 'en-IN' }))],
+      'POST /api/voice/turn': [
+        json(200, view({
+          language: 'en-IN',
+          version: 2,
+          state: 'AwaitingConfirmation',
+          reply: { text: 'Save ₹450 for Ramesh?' },
+          draft: { customerName: 'Ramesh', amountPaise: 45000, priorBalancePaise: 80000, isNewCustomer: false },
+          listenAfterSpeak: false,
+        })),
+        json(200, view({
+          language: 'en-IN',
+          version: 3,
+          state: 'Completed',
+          reply: { text: 'Saved.' },
+          draft: null,
+          committedTransactionId: 'tx-99',
+          balance: { customerName: 'Ramesh', amountPaise: 125000 },
+          listenAfterSpeak: false,
+        })),
+      ],
+    });
+    const { container } = renderScreen({ recorder: createScriptedRecorder(), speech: createScriptedSpeech(), player: createFakePlayer() });
+    await selectLanguage(container, 'en-IN');
+    await press(primaryButton(container));
+    expect(container.querySelector('[data-testid="confirmation-card"]')).toBeNull();
+
+    typeInto(await openTyping(container), 'Ramesh ko 450 udhaar');
+    await press(findButton(container, 'Send'));
+    const card = container.querySelector('[data-testid="confirmation-card"]');
+    expect(card).toBeTruthy();
+    expect(card?.textContent).toContain('Ramesh');
+    expect(card?.textContent).toContain('₹450');
+    expect(card?.textContent).toContain('₹800');
+    expect(card?.textContent).toContain('₹1,250');
+    expect(card?.querySelectorAll('button')).toHaveLength(0);
+
+    typeInto(await openTyping(container), 'yes');
+    await press(findButton(container, 'Send'));
+    expect(container.querySelector('[data-testid="confirmation-card"]')).toBeNull();
+    expect(container.querySelector('#saved-heading')?.textContent).toBe('Saved');
   });
 
   it('unmounting stops the microphone', async () => {

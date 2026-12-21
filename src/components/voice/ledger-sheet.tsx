@@ -116,6 +116,8 @@ export function LedgerSheet({
     customers: strings.tabCustomers,
   };
 
+  const customers = lists?.customers.ok === true ? lists.customers.rows : undefined;
+
   return (
     <dialog
       ref={dialogRef}
@@ -129,26 +131,26 @@ export function LedgerSheet({
       onClick={handleBackdropClick}
       className="ledger-sheet"
     >
-      <div className="flex shrink-0 flex-col px-4 pt-2.5 pb-2">
-        <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-[#F3F0E8]/25" />
+      <div className="flex shrink-0 flex-col px-4 pt-2.5 pb-3">
+        <div aria-hidden="true" className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-white/20" />
         <div className="flex items-center justify-between gap-3">
-          <h2 id="ledger-sheet-title" className="text-xl font-bold text-[#F3F0E8]">
+          <h2 id="ledger-sheet-title" className="text-lg font-semibold text-[#F5F5F4]">
             {strings.ledgerTitle}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={strings.closeLedger}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[#B8C2D8] hover:bg-[#F3F0E8]/10 hover:text-[#F3F0E8]"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[#A1A1AA] hover:bg-white/[0.08] hover:text-[#F5F5F4]"
           >
-            <CloseIcon />
+            <CloseIcon size={20} />
           </button>
         </div>
 
         <div
           role="tablist"
           aria-label={strings.tabsLabel}
-          className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-[#101A33] p-1"
+          className="mt-2 grid grid-cols-2 gap-1 rounded-full border border-white/[0.09] bg-[#000000] p-1"
         >
           {SHEET_TABS.map((key, index) => {
             const selected = tab === key;
@@ -166,8 +168,8 @@ export function LedgerSheet({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setTab(key)}
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
-                className={`min-h-12 rounded-lg px-2 text-sm font-semibold transition-colors ${
-                  selected ? 'bg-[#23335C] text-[#F3F0E8]' : 'text-[#B8C2D8] hover:text-[#F3F0E8]'
+                className={`min-h-12 rounded-full px-3 text-sm font-medium transition-colors ${
+                  selected ? 'bg-[#161619] text-[#F5F5F4]' : 'text-[#A1A1AA] hover:text-[#F5F5F4]'
                 }`}
               >
                 {labels[key]}
@@ -177,7 +179,7 @@ export function LedgerSheet({
         </div>
       </div>
 
-      <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <section
           role="tabpanel"
           id="panel-ledger"
@@ -190,9 +192,14 @@ export function LedgerSheet({
           ) : lists.transactions.ok === false ? (
             <ListError strings={strings} onRetry={onRetry} />
           ) : lists.transactions.rows.length === 0 ? (
-            <p className="py-10 text-center text-base text-[#B8C2D8]">{strings.emptyTransactions}</p>
+            <p className="py-10 text-center text-sm text-[#A1A1AA]">{strings.emptyTransactions}</p>
           ) : (
-            <TransactionList rows={lists.transactions.rows} strings={strings} language={language} />
+            <TransactionList
+              rows={lists.transactions.rows}
+              customers={customers}
+              strings={strings}
+              language={language}
+            />
           )}
         </section>
 
@@ -208,9 +215,9 @@ export function LedgerSheet({
           ) : lists.customers.ok === false ? (
             <ListError strings={strings} onRetry={onRetry} />
           ) : lists.customers.rows.length === 0 ? (
-            <p className="py-10 text-center text-base text-[#B8C2D8]">{strings.emptyCustomers}</p>
+            <p className="py-10 text-center text-sm text-[#A1A1AA]">{strings.emptyCustomers}</p>
           ) : (
-            <CustomerList rows={lists.customers.rows} strings={strings} />
+            <CustomerList rows={lists.customers.rows} strings={strings} language={language} />
           )}
         </section>
       </div>

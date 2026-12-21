@@ -23,10 +23,23 @@ const adaptersWith = (transcripts: string[] = []) => ({
   player: createFakePlayer(),
 });
 
+/** These tests assert Hindi copy, so they choose Hindi; the app opens in English. */
+async function renderHindi(adapters: Parameters<typeof renderScreen>[0]) {
+  const screen = renderScreen(adapters);
+  await selectLanguage(screen.container, 'hi-IN');
+  return screen;
+}
+
 describe('voice screen rendering', () => {
+  it('opens in English until another language is chosen', () => {
+    const { container } = renderScreen(adaptersWith());
+    expect(container.querySelector<HTMLInputElement>('input[name="language"]:checked')?.value).toBe('en-IN');
+    expect(container.textContent).toContain('Ready');
+  });
+
   it('offers the three languages with native and English labels', async () => {
     installApi({});
-    const { container } = renderScreen(adaptersWith());
+    const { container } = await renderHindi(adaptersWith());
     await tick();
     const radios = Array.from(container.querySelectorAll<HTMLInputElement>('input[name="language"]')).map((input) => input.value);
     expect(radios).toEqual(['hi-IN', 'te-IN', 'en-IN']);
@@ -37,7 +50,7 @@ describe('voice screen rendering', () => {
 
   it('has no fixed pixel width wider than a 360px screen', async () => {
     installApi({});
-    const { container } = renderScreen(adaptersWith());
+    const { container } = await renderHindi(adaptersWith());
     await tick();
     const offenders = Array.from(container.querySelectorAll('*')).filter((element) => {
       const className = element.getAttribute('class') ?? '';
@@ -50,7 +63,7 @@ describe('voice screen rendering', () => {
 
   it('uses a fixed 100dvh voice-first layout with waveform and collapsed typed input', async () => {
     installApi({});
-    const { container } = renderScreen(adaptersWith());
+    const { container } = await renderHindi(adaptersWith());
     await tick();
     const main = container.querySelector('main');
     expect(main?.className).toContain('h-dvh');
@@ -62,7 +75,7 @@ describe('voice screen rendering', () => {
   it('never records or starts a voice session on mount, only loading the read-only lists', async () => {
     const adapters = adaptersWith();
     const api = installApi({});
-    renderScreen(adapters);
+    await renderHindi(adapters);
     await tick();
     expect(adapters.recorder.log.starts).toBe(0);
     expect(api.calls.filter((call) => call.route.includes('/api/voice'))).toHaveLength(0);
@@ -73,7 +86,7 @@ describe('voice screen rendering', () => {
   it('requests the microphone and starts one session only after a tap, sending only the language', async () => {
     const adapters = adaptersWith();
     const api = installApi({ 'POST /api/voice/session': [json(201, view({ language: 'te-IN' }))] });
-    const { container } = renderScreen(adapters);
+    const { container } = await renderHindi(adapters);
     await selectLanguage(container, 'te-IN');
     await press(primaryButton(container));
     expect(api.lastBody('POST /api/voice/session')).toEqual({ language: 'te-IN' });
@@ -87,7 +100,7 @@ describe('voice screen rendering', () => {
       'POST /api/voice/session': [json(201, view({ language: 'en-IN' }))],
       'POST /api/voice/turn': [json(200, view({ version: 2, language: 'en-IN', state: 'Clarification', reply: { text: 'Kitne rupaye?' }, listenAfterSpeak: false }))],
     });
-    const { container } = renderScreen(adapters);
+    const { container } = await renderHindi(adapters);
     await selectLanguage(container, 'en-IN');
     await press(primaryButton(container));
     expect(container.querySelector('#typed-input')).toBeNull();
@@ -105,7 +118,7 @@ describe('voice screen rendering', () => {
 
   it('localizes status, buttons, and captions across hi-IN, te-IN, and en-IN', async () => {
     installApi({});
-    const { container } = renderScreen(adaptersWith());
+    const { container } = await renderHindi(adaptersWith());
     await tick();
 
     expect(statusText(container)).toContain('तैयार');
@@ -121,5 +134,7 @@ describe('voice screen rendering', () => {
     expect(statusText(container)).toContain('Ready');
     expect(primaryButton(container).textContent).toContain('Tap to start');
     expect(container.textContent).toContain('I gave Ramesh ₹450 of goods on credit.');
+    expect(container.textContent).toContain('I gave Anita Sharma ₹200 credit.');
+    expect(container.textContent).toContain('How much does Suresh owe?');
   });
 });

@@ -1,21 +1,61 @@
 'use client';
 
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MAX_TRANSCRIPT_CHARS, useVoiceSession } from '@/hooks/use-voice-session';
 import { type LedgerLists, fetchLedger } from '@/lib/api/ledger-api';
 import { createFakeAdapters } from '@/lib/audio/fakes';
 import type { Language, VoiceAdapters } from '@/lib/audio/types';
-import { CheckIcon, CloseIcon, EndIcon, KeyboardIcon, LedgerIcon, MicIcon, SendIcon, StopIcon } from './icons';
+import { ConfirmationCard } from './confirmation-card';
+import {
+  CheckIcon,
+  CloseIcon,
+  KeyboardIcon,
+  LedgerIcon,
+  MicIcon,
+  SendIcon,
+  SpeakerIcon,
+  StopIcon,
+} from './icons';
+import { LedgerPanel } from './ledger-panel';
 import { LedgerSheet } from './ledger-sheet';
+import { TransactionList } from './list-components';
 import { uiStrings } from './strings';
-import { balanceText, formatPaise, helperText, isBusy, primaryControl, statusLabel } from './view-helpers';
-import { type LevelSubscriber, VoiceWaveform } from './voice-waveform';
+import {
+  balanceText,
+  formatPaise,
+  getValidDraft,
+  helperText,
+  isBusy,
+  primaryControl,
+  statusLabel,
+} from './view-helpers';
+import { type LevelSubscriber, scaleLevel, VoiceWaveform } from './voice-waveform';
 
 const LANGUAGES: { code: Language; short: string; native: string; english: string }[] = [
   { code: 'hi-IN', short: 'हिन्दी', native: 'हिन्दी', english: 'Hindi' },
   { code: 'te-IN', short: 'తెలుగు', native: 'తెలుగు', english: 'Telugu' },
   { code: 'en-IN', short: 'EN', native: 'English', english: 'English (India)' },
 ];
+
+const DESKTOP_QUERY = '(min-width: 1024px)';
+
+function subscribeDesktop(callback: () => void) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => undefined;
+  }
+  const mq = window.matchMedia(DESKTOP_QUERY);
+  mq.addEventListener('change', callback);
+  return () => mq.removeEventListener('change', callback);
+}
+
+function getDesktopSnapshot(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia(DESKTOP_QUERY).matches;
+}
+
+function useIsDesktop(): boolean {
+  return useSyncExternalStore(subscribeDesktop, getDesktopSnapshot, () => false);
+}
 
 /** Scripted fakes keep the page usable in dev and tests without a microphone or speech provider. */
 const defaultAdapters = createFakeAdapters();
@@ -24,16 +64,16 @@ function statusDotClass(phase: ReturnType<typeof useVoiceSession>['ui']['phase']
   switch (phase) {
     case 'listening':
     case 'requesting-mic':
-      return 'bg-[#FFB000]';
     case 'speaking':
+      return 'bg-[#FFB000]';
     case 'saved':
-      return 'bg-[#4CC38A]';
+      return 'bg-[#3DD68C]';
     case 'error':
-      return 'bg-[#E5484D]';
+      return 'bg-[#FF6B6E]';
     case 'processing':
-      return 'bg-[#F3F0E8]';
+      return 'bg-[#F5F5F4]';
     case 'idle':
-      return awaitingAnswer ? 'bg-[#FFB000]' : 'bg-[#7A8AB0]';
+      return awaitingAnswer ? 'bg-[#FFB000]' : 'bg-[#A1A1AA]';
   }
 }
 
@@ -42,6 +82,7 @@ export function VoiceScreen({ adapters = defaultAdapters }: { adapters?: VoiceAd
   const { ui } = voice;
   const strings = uiStrings(ui.language);
   const subscribeLevel = (voice as { subscribeLevel?: LevelSubscriber }).subscribeLevel;
+  const isDesktop = useIsDesktop();
 
   const [typed, setTyped] = useState('');
   const [typingOpen, setTypingOpen] = useState(false);
@@ -51,6 +92,7 @@ export function VoiceScreen({ adapters = defaultAdapters }: { adapters?: VoiceAd
   const primaryRef = useRef<HTMLButtonElement>(null);
   const ledgerButtonRef = useRef<HTMLButtonElement>(null);
   const typedInputRef = useRef<HTMLInputElement>(null);
+  const micRingRef = useRef<HTMLSpanElement>(null);
   const previousPhase = useRef(ui.phase);
   const refreshSeq = useRef(0);
   const lastCommitted = useRef<string | null>(null);
@@ -97,6 +139,42 @@ export function VoiceScreen({ adapters = defaultAdapters }: { adapters?: VoiceAd
     }
   }, [showTyping]);
 
+  // Drive the mic halo directly from the level stream so speaking animates without re-renders.
+  useEffect(() => {
+    const ring = micRingRef.current;
+    if (!ring) return;
+
+    const apply = (raw: number) => {
+      ring.style.setProperty('--mic-level', scaleLevel(raw).toFixed(3));
+    };
+
+    if (ui.phase !== 'listening') {
+      apply(0);
+      return;
+    }
+
+    if (typeof subscribeLevel !== 'function') return;
+
+    let unsubscribe: unknown;
+    try {
+      unsubscribe = subscribeLevel(apply);
+    } catch {
+      apply(0);
+      return;
+    }
+
+    return () => {
+      apply(0);
+      if (typeof unsubscribe === 'function') {
+        try {
+          unsubscribe();
+        } catch {
+          // Ignore teardown errors from an external level source.
+        }
+      }
+    };
+  }, [ui.phase, subscribeLevel]);
+
   // Keep focus on the primary control after a turn, without pulling it out of the ledger sheet or typed input.
   useEffect(() => {
     const was = previousPhase.current;
@@ -110,10 +188,15 @@ export function VoiceScreen({ adapters = defaultAdapters }: { adapters?: VoiceAd
 
   const busy = isBusy(ui.phase);
   const primary = primaryControl(voice, ui, strings);
-  const totalOutstandingPaise =
-    lists?.customers.ok === true
-      ? lists.customers.rows.reduce((sum, customer) => (customer.balancePaise > 0 ? sum + customer.balancePaise : sum), 0)
-      : null;
+  const customers = lists?.customers.ok === true ? lists.customers.rows : undefined;
+  const totalOutstandingPaise = customers
+    ? customers.reduce((sum, customer) => (customer.balancePaise > 0 ? sum + customer.balancePaise : sum), 0)
+    : null;
+  const owingCount = customers
+    ? customers.reduce((count, customer) => (customer.balancePaise > 0 ? count + 1 : count), 0)
+    : null;
+  const recentThree = lists?.transactions.ok === true ? lists.transactions.rows.slice(0, 3) : [];
+  const draft = getValidDraft(ui);
 
   function onSubmitTyped(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -136,325 +219,455 @@ export function VoiceScreen({ adapters = defaultAdapters }: { adapters?: VoiceAd
   }, [setSheetOpen]);
 
   const isListening = ui.phase === 'listening';
+  const isProcessing = ui.phase === 'processing';
+  const isRequestingMic = ui.phase === 'requesting-mic';
   const isSpeaking = ui.phase === 'speaking';
   const isSaved = ui.phase === 'saved';
+  const isError = ui.phase === 'error';
 
   const micCircleClass = isListening
-    ? 'bg-[#FFB000] text-[#101A33] ring-4 ring-[#FFB000]/30'
-    : isSpeaking || isSaved
-      ? 'bg-[#4CC38A] text-[#101A33]'
-      : busy
-        ? 'bg-[#1A2748] text-[#F3F0E8] border-2 border-[#FFB000]/60'
-        : 'bg-[#FFB000] text-[#101A33]';
+    ? 'bg-[#FFB000] text-[#000000]'
+    : isSpeaking
+      ? 'border-2 border-[#FFB000] bg-[#161619] text-[#FFB000]'
+      : isProcessing
+        ? 'border border-white/[0.12] bg-[#161619] text-[#F5F5F4]'
+        : isRequestingMic
+          ? 'border-2 border-[#FFB000]/70 bg-[#161619] text-[#FFB000]'
+          : isSaved
+            ? 'border-2 border-[#3DD68C] bg-[#0D0D0F] text-[#3DD68C]'
+            : isError
+              ? 'border-2 border-[#FF6B6E]/75 bg-[#161619] text-[#FF6B6E]'
+              : 'bg-[#FFB000] text-[#000000]';
 
-  const hasCaptionContent = Boolean(ui.transcript || ui.reply);
+  const hasConversationContent = Boolean(
+    ui.transcript || ui.reply || draft || ui.fault || ui.committedTransactionId || ui.balance,
+  );
 
   return (
-    <main className="relative mx-auto flex h-dvh max-h-dvh w-full max-w-md flex-col overflow-hidden bg-[#101A33] text-[#F3F0E8]">
-      {/* Zone 1: Stable top header with wordmark, compact language switch, and total outstanding */}
-      <header className="shrink-0 border-b border-[#F3F0E8]/12 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="shrink-0 text-2xl font-bold tracking-tight text-[#F3F0E8]">BoloKhata</h1>
-
-          <fieldset disabled={sessionLive} className="min-w-0 disabled:opacity-65">
-            <legend className="sr-only">{strings.languageLabel}</legend>
-            <div className="flex items-center gap-1 rounded-xl bg-[#1A2748] p-1">
-              {LANGUAGES.map((option) => {
-                const checked = ui.language === option.code;
-                return (
-                  <label
-                    key={option.code}
-                    className={`flex min-h-12 min-w-12 cursor-pointer items-center justify-center rounded-lg px-2 text-sm font-semibold whitespace-nowrap transition-colors ${
-                      checked
-                        ? 'bg-[#F3F0E8] text-[#101A33]'
-                        : 'text-[#B8C2D8] hover:text-[#F3F0E8]'
-                    } has-[:disabled]:cursor-not-allowed`}
-                  >
-                    <input
-                      type="radio"
-                      name="language"
-                      value={option.code}
-                      checked={checked}
-                      onChange={() => voice.setLanguage(option.code)}
-                      className="sr-only"
-                    />
-                    <span lang={option.code}>{option.short}</span>
-                    <span className="sr-only"> {option.english}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-        </div>
-
-        <section
-          aria-label={strings.totalOutstanding}
-          aria-busy={lists === null}
-          className="mt-2.5 flex min-h-12 items-center justify-between gap-3 rounded-xl bg-[#1A2748] px-3.5 py-2"
+    <main className="relative flex h-dvh max-h-dvh w-full overflow-hidden bg-[#000000] text-[#F5F5F4]">
+      {/* Voice stage pane: full width on mobile, capped left column on desktop */}
+      <div
+        className={`relative mx-auto flex h-dvh w-full min-w-0 flex-col overflow-hidden ${
+          isDesktop ? 'mx-0 max-w-[35rem] shrink-0 border-r border-white/[0.09]' : 'max-w-md'
+        }`}
+      >
+        {/* Zone 1: Wordmark, segmented language control, and (mobile only) total outstanding */}
+        <header
+          className={`shrink-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] ${
+            isDesktop ? 'border-b border-white/[0.09] px-6 pb-4' : 'pb-3'
+          }`}
         >
-          <p className="text-sm text-[#B8C2D8]">{strings.totalOutstanding}</p>
-          {lists === null ? (
-            <div className="flex items-center">
-              <span className="sr-only">{strings.loading}</span>
-              <span aria-hidden="true" className="block h-7 w-28 rounded-md bg-[#F3F0E8]/12 motion-safe:animate-pulse" />
-            </div>
-          ) : totalOutstandingPaise !== null ? (
-            <p className="shrink-0 text-3xl font-bold leading-none tabular-nums text-[#F3F0E8]">
-              {formatPaise(totalOutstandingPaise)}
-            </p>
-          ) : (
-            <button
-              type="button"
-              onClick={refreshLedger}
-              className="min-h-12 shrink-0 rounded-lg border border-[#E5484D]/60 px-3 text-sm font-semibold text-[#FF9A9E]"
-            >
-              {strings.retry}
-            </button>
-          )}
-        </section>
-      </header>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="shrink-0 text-xl font-bold tracking-tight text-[#F5F5F4]">BoloKhata</h1>
 
-      {/* Zone 2: Scrollable captions canvas with reserved status and receipt/fault slots */}
-      <div className="relative flex min-h-0 flex-1 flex-col px-4">
-        {/* Stable status strip */}
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex min-h-14 shrink-0 flex-col justify-center gap-0.5 py-2"
-        >
-          <div className="flex items-center gap-2">
-            <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${statusDotClass(ui.phase, ui.awaitingAnswer)}`} />
-            <p className="text-sm font-semibold text-[#F3F0E8]">{statusLabel(ui, strings)}</p>
+            <fieldset disabled={sessionLive} className="min-w-0 disabled:opacity-55">
+              <legend className="sr-only">{strings.languageLabel}</legend>
+              <div className="flex items-center gap-0.5 rounded-full border border-white/[0.09] bg-[#0D0D0F] p-1">
+                {LANGUAGES.map((option) => {
+                  const checked = ui.language === option.code;
+                  return (
+                    <label
+                      key={option.code}
+                      className={`flex min-h-12 min-w-12 cursor-pointer items-center justify-center rounded-full px-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                        checked
+                          ? 'bg-[#161619] text-[#F5F5F4] ring-1 ring-white/[0.12]'
+                          : 'text-[#A1A1AA] hover:text-[#F5F5F4]'
+                      } has-[:disabled]:cursor-not-allowed`}
+                    >
+                      <input
+                        type="radio"
+                        name="language"
+                        value={option.code}
+                        checked={checked}
+                        onChange={() => voice.setLanguage(option.code)}
+                        className="sr-only"
+                      />
+                      <span lang={option.code}>{option.short}</span>
+                      <span className="sr-only"> {option.english}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
           </div>
-          <p className="truncate text-sm text-[#B8C2D8]">
-            {ui.notice ?? helperText(ui, strings)}
-          </p>
-        </div>
 
-        {/* Scrolling caption & example stage */}
-        <div className="scroll-quiet flex min-h-0 flex-1 flex-col justify-center overflow-y-auto py-2">
-          {!hasCaptionContent ? (
-            <section aria-label={strings.trySaying} className="py-4">
-              <p className="text-sm text-[#B8C2D8]">{strings.trySaying}</p>
-              <p lang={ui.language} className="mt-2 break-words text-2xl font-medium leading-snug text-[#F3F0E8]">
-                “{strings.example}”
-              </p>
-            </section>
-          ) : (
-            <div className="flex flex-col gap-4 py-2">
-              {ui.transcript && (
-                <p className="break-words text-base leading-relaxed text-[#B8C2D8]">
-                  <span className="font-semibold text-[#F3F0E8]/80">{strings.youSaid}: </span>
-                  <span lang={ui.language}>{ui.transcript}</span>
-                </p>
-              )}
-
-              {ui.reply && (
-                <section aria-live="polite" aria-label={strings.assistantReplyLabel}>
-                  <p lang={ui.reply.language} className="break-words text-2xl font-medium leading-snug text-[#F3F0E8]">
-                    {ui.reply.text}
-                  </p>
-                </section>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Reserved feedback slot so saved receipt, balance, and errors do not shift layout */}
-        <div className="min-h-24 shrink-0 py-2">
-          {ui.fault && (
-            <div role="alert" className="flex flex-col gap-2.5 rounded-xl border border-[#E5484D] bg-[#1A2748] px-3.5 py-3">
-              <p className="text-sm font-medium text-[#FF9A9E]">{ui.fault.message}</p>
-              {ui.fault.action === 'retry' && (
-                <button
-                  type="button"
-                  onClick={voice.retry}
-                  className="min-h-12 w-full rounded-xl bg-[#B92D32] px-4 text-base font-semibold text-[#F3F0E8]"
-                >
-                  {strings.retry}
-                </button>
-              )}
-              {ui.fault.action === 'new' && (
-                <button
-                  type="button"
-                  onClick={voice.newConversation}
-                  className="min-h-12 w-full rounded-xl bg-[#B92D32] px-4 text-base font-semibold text-[#F3F0E8]"
-                >
-                  {strings.primaryStartNew}
-                </button>
-              )}
-            </div>
-          )}
-
-          {!ui.fault && ui.committedTransactionId && (
+          {!isDesktop && (
             <section
-              aria-labelledby="saved-heading"
-              className="flex items-start gap-3 rounded-xl border border-[#4CC38A]/70 bg-[#1A2748] px-3.5 py-3"
+              aria-label={strings.totalOutstanding}
+              aria-busy={lists === null}
+              className="mt-4 flex flex-col gap-1 border-b border-white/[0.09] pb-4"
             >
-              <span
-                aria-hidden="true"
-                className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#4CC38A] text-[#101A33]"
-              >
-                <CheckIcon size={16} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <h2 id="saved-heading" className="text-base font-bold text-[#4CC38A]">
-                  {strings.savedHeading}
-                </h2>
-                <p className="text-sm text-[#F3F0E8]">{strings.savedBody}</p>
-                {ui.balance && (
-                  <p className="mt-1 break-words text-base font-semibold tabular-nums text-[#F3F0E8]" aria-label={strings.balanceLabel}>
-                    {balanceText(ui.balance, strings)}
-                  </p>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-xs text-[#A1A1AA]">{strings.totalOutstanding}</p>
+                {owingCount !== null && (
+                  <p className="shrink-0 text-xs text-[#A1A1AA]">{strings.customersOwing(owingCount)}</p>
                 )}
               </div>
+              {lists === null ? (
+                <div className="flex min-h-10 items-center">
+                  <span className="sr-only">{strings.loading}</span>
+                  <span aria-hidden="true" className="block h-8 w-36 rounded-lg bg-white/[0.08] motion-safe:animate-pulse" />
+                </div>
+              ) : totalOutstandingPaise !== null ? (
+                <p className="text-4xl font-bold leading-none tracking-tight tabular-nums text-[#F5F5F4]">
+                  {formatPaise(totalOutstandingPaise)}
+                </p>
+              ) : (
+                <div className="flex min-h-12 items-center">
+                  <button
+                    type="button"
+                    onClick={refreshLedger}
+                    className="min-h-12 rounded-xl border border-[#FF6B6E]/50 px-3 text-sm font-semibold text-[#FF6B6E]"
+                  >
+                    {strings.retry}
+                  </button>
+                </div>
+              )}
             </section>
           )}
+        </header>
 
-          {!ui.fault && !ui.committedTransactionId && ui.balance && (
-            <div className="rounded-xl bg-[#1A2748] px-3.5 py-3">
-              <p className="break-words text-lg font-semibold tabular-nums text-[#F3F0E8]" aria-label={strings.balanceLabel}>
-                {balanceText(ui.balance, strings)}
-              </p>
+        {/* Zone 2: Stable status strip + scrolling middle conversation stage */}
+        <div className={`relative flex min-h-0 flex-1 flex-col ${isDesktop ? 'px-6' : 'px-4'}`}>
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex min-h-14 shrink-0 flex-col justify-center gap-0.5 py-2"
+          >
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass(ui.phase, ui.awaitingAnswer)}`}
+              />
+              <p className="text-sm font-medium text-[#F5F5F4]">{statusLabel(ui, strings)}</p>
             </div>
+            <p className="truncate text-xs text-[#A1A1AA]">
+              {ui.notice ?? helperText(ui, strings)}
+            </p>
+          </div>
+
+          <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto pb-3">
+            {!hasConversationContent ? (
+              <div className="flex flex-1 flex-col justify-between gap-6 py-2">
+                <section aria-label={strings.trySaying} className="pt-1">
+                  <p className="text-xs text-[#A1A1AA]">{strings.trySaying}</p>
+                  <ul className="mt-2.5 space-y-2">
+                    {strings.examples.map((phrase, index) => (
+                      <li
+                        key={phrase}
+                        lang={ui.language}
+                        className={`rounded-2xl border border-white/[0.09] bg-[#0D0D0F] px-3.5 py-2.5 leading-snug ${
+                          index === 0 ? 'text-base font-medium text-[#F5F5F4]' : 'text-sm text-[#A1A1AA]'
+                        }`}
+                      >
+                        “{phrase}”
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+
+                {!isDesktop && recentThree.length > 0 && (
+                  <section aria-label={strings.recentTransactions} className="border-t border-white/[0.09] pt-3">
+                    <p className="mb-1 text-xs text-[#A1A1AA]">{strings.recentTransactions}</p>
+                    <TransactionList
+                      rows={recentThree}
+                      customers={customers}
+                      strings={strings}
+                      language={ui.language}
+                      compact
+                    />
+                  </section>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-1 flex-col justify-center gap-4 py-2">
+                {ui.transcript && (
+                  <p className="break-words text-sm leading-relaxed text-[#A1A1AA]">
+                    <span className="font-medium text-[#A1A1AA]">{strings.youSaid}: </span>
+                    <span lang={ui.language}>{ui.transcript}</span>
+                  </p>
+                )}
+
+                {ui.reply && (
+                  <section aria-live="polite" aria-label={strings.assistantReplyLabel}>
+                    <p lang={ui.reply.language} className={`break-words font-medium leading-snug text-[#F5F5F4] ${draft ? 'text-base' : 'text-2xl'}`}>
+                      {ui.reply.text}
+                    </p>
+                  </section>
+                )}
+
+                {!ui.fault && !ui.committedTransactionId && draft && (
+                  <ConfirmationCard draft={draft} strings={strings} />
+                )}
+
+                {ui.fault && (
+                  <div
+                    role="alert"
+                    className="flex flex-col gap-3 rounded-2xl border border-[#FF6B6E]/45 bg-[#0D0D0F] p-4"
+                  >
+                    <p className="text-sm font-medium text-[#FF6B6E]">{ui.fault.message}</p>
+                    {ui.fault.action === 'retry' && (
+                      <button
+                        type="button"
+                        onClick={voice.retry}
+                        className="min-h-12 w-full rounded-xl bg-[#FF6B6E] px-4 text-sm font-semibold text-[#000000] hover:opacity-90"
+                      >
+                        {strings.retry}
+                      </button>
+                    )}
+                    {ui.fault.action === 'new' && (
+                      <button
+                        type="button"
+                        onClick={voice.newConversation}
+                        className="min-h-12 w-full rounded-xl bg-[#FF6B6E] px-4 text-sm font-semibold text-[#000000] hover:opacity-90"
+                      >
+                        {strings.primaryStartNew}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {!ui.fault && ui.committedTransactionId && (
+                  <section
+                    aria-labelledby="saved-heading"
+                    className="flex items-start gap-3 rounded-2xl border border-[#3DD68C]/35 bg-[#0D0D0F] p-4"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#3DD68C] text-[#000000]"
+                    >
+                      <CheckIcon size={16} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h2 id="saved-heading" className="text-base font-semibold text-[#3DD68C]">
+                        {strings.savedHeading}
+                      </h2>
+                      <p className="mt-0.5 text-sm text-[#A1A1AA]">{strings.savedBody}</p>
+                      {ui.balance && (
+                        <p
+                          className="mt-2 break-words border-t border-white/[0.09] pt-2 text-base font-semibold tabular-nums text-[#F5F5F4]"
+                          aria-label={strings.balanceLabel}
+                        >
+                          {balanceText(ui.balance, strings)}
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {!ui.fault && !ui.committedTransactionId && !draft && ui.balance && (
+                  <div className="rounded-2xl border border-white/[0.09] bg-[#0D0D0F] px-4 py-3">
+                    <p
+                      className="break-words text-lg font-semibold tabular-nums text-[#F5F5F4]"
+                      aria-label={strings.balanceLabel}
+                    >
+                      {balanceText(ui.balance, strings)}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Typed input drawer anchored over the bottom of the middle stage */}
+          {showTyping && (
+            <form
+              onSubmit={onSubmitTyped}
+              className="absolute inset-x-3 bottom-2 z-20 flex flex-col gap-2 rounded-2xl border border-white/[0.12] bg-[#0D0D0F] p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="typed-input" className="text-sm font-medium text-[#F5F5F4]">
+                  {strings.typeInstead}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setTypingOpen(false)}
+                  aria-label={strings.closeTyping}
+                  className="flex h-12 w-12 items-center justify-center rounded-full text-[#A1A1AA] hover:bg-white/[0.08] hover:text-[#F5F5F4]"
+                >
+                  <CloseIcon size={18} />
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  ref={typedInputRef}
+                  id="typed-input"
+                  type="text"
+                  value={typed}
+                  onChange={(event) => setTyped(event.target.value)}
+                  maxLength={MAX_TRANSCRIPT_CHARS}
+                  lang={ui.language}
+                  placeholder={strings.typedPlaceholder}
+                  autoComplete="off"
+                  enterKeyHint="send"
+                  disabled={busy}
+                  className="min-h-12 min-w-0 flex-1 rounded-xl border border-white/[0.12] bg-[#161619] px-3 text-base text-[#F5F5F4] placeholder:text-[#A1A1AA]/70 disabled:opacity-60"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || typed.trim().length === 0}
+                  className="flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#FFB000] px-4 text-sm font-semibold text-[#000000] disabled:opacity-45"
+                >
+                  <SendIcon size={16} />
+                  <span>{strings.send}</span>
+                </button>
+              </div>
+            </form>
           )}
         </div>
 
-        {/* Collapsed typed input drawer anchored over bottom of middle zone so nothing jumps */}
-        {showTyping && (
-          <form
-            onSubmit={onSubmitTyped}
-            className="absolute inset-x-3 bottom-2 z-20 flex flex-col gap-2 rounded-2xl border border-[#F3F0E8]/20 bg-[#1A2748] p-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="typed-input" className="text-sm font-semibold text-[#F3F0E8]">
-                {strings.typeInstead}
-              </label>
+        {/* Zone 3: Bottom dock with waveform, centered 80px mic, round utility buttons, and quiet End */}
+        <footer
+          className={`shrink-0 border-t border-white/[0.09] bg-[#000000] pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${
+            isDesktop ? 'px-6' : 'px-4'
+          }`}
+        >
+          <VoiceWaveform
+            phase={ui.phase}
+            awaitingAnswer={ui.awaitingAnswer}
+            subscribeLevel={subscribeLevel}
+          />
+
+          <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            {/* Left utility slot: Ledger button (mobile only) */}
+            <div className="flex justify-center">
+              {!isDesktop && (
+                <button
+                  ref={ledgerButtonRef}
+                  type="button"
+                  onClick={() => setSheetOpen(true)}
+                  aria-haspopup="dialog"
+                  aria-expanded={sheetOpen}
+                  className="flex min-h-12 min-w-12 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-xs font-medium text-[#A1A1AA] hover:text-[#F5F5F4]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.09] bg-[#161619] text-[#F5F5F4]"
+                  >
+                    <LedgerIcon size={20} />
+                  </span>
+                  <span className="truncate">{strings.openLedger}</span>
+                </button>
+              )}
+            </div>
+
+            {/* Center primary 80px mic button */}
+            <section aria-label={strings.voiceControlLabel} className="flex flex-col items-center">
+              <button
+                ref={primaryRef}
+                type="button"
+                aria-disabled={primary.ariaDisabled}
+                aria-label={primary.label}
+                data-listening={isListening}
+                onClick={primary.ariaDisabled ? undefined : primary.onPress}
+                className="flex flex-col items-center gap-2 rounded-2xl px-2 py-1"
+              >
+                <span className="relative flex h-20 w-20 items-center justify-center">
+                  {/* Level-driven halo during listening */}
+                  {isListening && (
+                    <span
+                      ref={micRingRef}
+                      aria-hidden="true"
+                      className="mic-level-ring pointer-events-none absolute inset-0 rounded-full bg-[#FFB000]"
+                    />
+                  )}
+                  {/* Pulsing ring when speaking or requesting mic */}
+                  {(isSpeaking || isRequestingMic) && (
+                    <span
+                      aria-hidden="true"
+                      className="mic-pulse-ring pointer-events-none absolute inset-0 rounded-full border-2 border-[#FFB000]"
+                    />
+                  )}
+                  {/* Spinner ring when processing */}
+                  {isProcessing && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full border-2 border-white/[0.12] border-t-[#FFB000] motion-safe:animate-spin"
+                    />
+                  )}
+                  <span
+                    aria-hidden="true"
+                    className={`relative flex h-20 w-20 items-center justify-center rounded-full transition-colors ${micCircleClass}`}
+                  >
+                    {isListening ? (
+                      <StopIcon size={28} />
+                    ) : isSpeaking && !ui.closed ? (
+                      <SpeakerIcon size={30} />
+                    ) : (
+                      <MicIcon size={32} />
+                    )}
+                  </span>
+                </span>
+                <span className="min-h-5 max-w-[12rem] text-center text-xs font-medium leading-snug text-[#F5F5F4]">
+                  {primary.label}
+                </span>
+              </button>
+            </section>
+
+            {/* Right utility slot: Keyboard button when session is live */}
+            <div className="flex justify-center">
+              {sessionLive && (
+                <button
+                  type="button"
+                  onClick={() => setTypingOpen((prev) => !prev)}
+                  aria-label={strings.typeInstead}
+                  aria-expanded={showTyping}
+                  className="flex min-h-12 min-w-12 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-xs font-medium text-[#A1A1AA] hover:text-[#F5F5F4]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-12 w-12 items-center justify-center rounded-full border transition-colors ${
+                      showTyping
+                        ? 'border-[#FFB000] bg-[#FFB000] text-[#000000]'
+                        : 'border-white/[0.09] bg-[#161619] text-[#F5F5F4]'
+                    }`}
+                  >
+                    <KeyboardIcon size={20} />
+                  </span>
+                  <span className="truncate">{strings.typeShort}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Quiet End button reserved slot (shown only during a live conversation) */}
+          <div className="flex min-h-12 items-center justify-center">
+            {sessionLive && (
               <button
                 type="button"
-                onClick={() => setTypingOpen(false)}
-                aria-label={strings.closeTyping}
-                className="flex h-12 w-12 items-center justify-center rounded-xl text-[#B8C2D8] hover:bg-[#F3F0E8]/10 hover:text-[#F3F0E8]"
+                onClick={handleEnd}
+                disabled={isProcessing}
+                aria-label={strings.endConversation}
+                className="min-h-12 rounded-full px-4 text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#FF6B6E] disabled:opacity-45"
               >
-                <CloseIcon size={18} />
+                {strings.endShort}
               </button>
-            </div>
-            <div className="flex gap-2">
-              <input
-                ref={typedInputRef}
-                id="typed-input"
-                type="text"
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                maxLength={MAX_TRANSCRIPT_CHARS}
-                lang={ui.language}
-                placeholder={strings.typedPlaceholder}
-                autoComplete="off"
-                enterKeyHint="send"
-                disabled={busy}
-                className="min-h-12 min-w-0 flex-1 rounded-xl border border-[#F3F0E8]/25 bg-[#101A33] px-3 text-base text-[#F3F0E8] placeholder:text-[#B8C2D8]/60 disabled:opacity-60"
-              />
-              <button
-                type="submit"
-                disabled={busy || typed.trim().length === 0}
-                className="flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#FFB000] px-4 text-base font-semibold text-[#101A33] disabled:opacity-50"
-              >
-                <SendIcon size={18} />
-                <span>{strings.send}</span>
-              </button>
-            </div>
-          </form>
-        )}
+            )}
+          </div>
+        </footer>
       </div>
 
-      {/* Zone 3: Thumb-reach dock with live waveform, primary mic button, and utility actions */}
-      <footer className="shrink-0 border-t border-[#F3F0E8]/12 bg-[#101A33] px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <VoiceWaveform
-          phase={ui.phase}
-          awaitingAnswer={ui.awaitingAnswer}
-          subscribeLevel={subscribeLevel}
+      {/* Persistent desktop ledger pane; mobile uses LedgerSheet instead (no duplicate accessible content) */}
+      {isDesktop ? (
+        <LedgerPanel
+          lists={lists}
+          strings={strings}
+          language={ui.language}
+          onRetry={refreshLedger}
+          totalOutstandingPaise={totalOutstandingPaise}
+          owingCount={owingCount}
         />
-
-        <section aria-label={strings.voiceControlLabel} className="mt-1 flex flex-col items-center">
-          <button
-            ref={primaryRef}
-            type="button"
-            aria-disabled={primary.ariaDisabled}
-            aria-label={primary.label}
-            data-listening={isListening}
-            onClick={primary.ariaDisabled ? undefined : primary.onPress}
-            className="group flex flex-col items-center gap-1.5 rounded-2xl px-4 py-1 aria-disabled:opacity-75"
-          >
-            <span
-              aria-hidden="true"
-              className={`flex h-20 w-20 items-center justify-center rounded-full transition-colors ${micCircleClass}`}
-            >
-              {isListening ? <StopIcon size={28} /> : <MicIcon size={32} />}
-            </span>
-            <span className="min-h-6 max-w-[16rem] text-center text-sm font-semibold leading-snug text-[#F3F0E8]">
-              {primary.label}
-            </span>
-          </button>
-        </section>
-
-        <div className="mt-2 grid min-h-12 grid-cols-3 gap-2">
-          <button
-            ref={ledgerButtonRef}
-            type="button"
-            onClick={() => setSheetOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={sheetOpen}
-            className="flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-[#1A2748] px-2 text-sm font-semibold text-[#F3F0E8] hover:bg-[#23335C]"
-          >
-            <LedgerIcon size={18} />
-            <span className="truncate">{strings.openLedger}</span>
-          </button>
-
-          {sessionLive ? (
-            <button
-              type="button"
-              onClick={() => setTypingOpen((prev) => !prev)}
-              aria-label={strings.typeInstead}
-              aria-expanded={showTyping}
-              className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold transition-colors ${
-                showTyping
-                  ? 'bg-[#F3F0E8] text-[#101A33]'
-                  : 'bg-[#1A2748] text-[#F3F0E8] hover:bg-[#23335C]'
-              }`}
-            >
-              <KeyboardIcon size={18} />
-              <span className="truncate">{strings.typeShort}</span>
-            </button>
-          ) : (
-            <div aria-hidden="true" className="min-h-12" />
-          )}
-
-          {sessionLive ? (
-            <button
-              type="button"
-              onClick={handleEnd}
-              disabled={ui.phase === 'processing'}
-              aria-label={strings.endConversation}
-              className="flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-[#E5484D]/55 bg-[#1A2748] px-2 text-sm font-semibold text-[#FF9A9E] hover:bg-[#23335C] disabled:opacity-50"
-            >
-              <EndIcon size={18} />
-              <span className="truncate">{strings.endShort}</span>
-            </button>
-          ) : (
-            <div aria-hidden="true" className="min-h-12" />
-          )}
-        </div>
-      </footer>
-
-      <LedgerSheet
-        open={sheetOpen}
-        onClose={closeSheet}
-        returnFocusRef={ledgerButtonRef}
-        lists={lists}
-        strings={strings}
-        language={ui.language}
-        onRetry={refreshLedger}
-      />
+      ) : (
+        <LedgerSheet
+          open={sheetOpen}
+          onClose={closeSheet}
+          returnFocusRef={ledgerButtonRef}
+          lists={lists}
+          strings={strings}
+          language={ui.language}
+          onRetry={refreshLedger}
+        />
+      )}
     </main>
   );
 }

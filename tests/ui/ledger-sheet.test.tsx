@@ -92,6 +92,7 @@ describe('LedgerSheet', () => {
     expect(dialog.open).toBe(false);
     act(() => trigger.click());
     expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('#panel-ledger')?.textContent).toContain('Main road');
     expect(document.activeElement?.id).toBe('tab-ledger');
 
     act(() => {

@@ -1,16 +1,17 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-ink: #101a33;
-  --color-surface: #1a2748;
-  --color-surface-raised: #23335c;
-  --color-cream: #f3f0e8;
-  --color-muted: #b8c2d8;
+  --color-ink: #000000;
+  --color-surface: #0d0d0f;
+  --color-surface-raised: #161619;
+  --color-hairline: rgba(255, 255, 255, 0.09);
+  --color-cream: #f5f5f4;
+  --color-muted: #a1a1aa;
   --color-marigold: #ffb000;
-  --color-leaf: #4cc38a;
-  --color-cloth: #e5484d;
-  --color-cloth-text: #ff9a9e;
-  --color-cloth-fill: #b92d32;
+  --color-leaf: #3dd68c;
+  --color-cloth: #ff6b6e;
+  --color-cloth-text: #ff6b6e;
+  --color-cloth-fill: #ff6b6e;
   --font-sans:
     var(--font-anek-latin), var(--font-anek-devanagari), var(--font-anek-telugu), system-ui, -apple-system,
     "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Telugu", "Nirmala UI", sans-serif;
@@ -19,8 +20,8 @@
 html,
 body {
   height: 100%;
-  background-color: #101a33;
-  color: #f3f0e8;
+  background-color: #000000;
+  color: #f5f5f4;
   font-family: var(--font-sans);
   overflow: hidden;
   overscroll-behavior: none;
@@ -28,35 +29,35 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid #ffb000;
+  outline: 2px solid #ffb000;
   outline-offset: 2px;
 }
 
 /* Quiet scrollbars inside caption and ledger areas. */
 .scroll-quiet {
   scrollbar-width: thin;
-  scrollbar-color: rgba(243, 240, 232, 0.2) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
 .scroll-quiet::-webkit-scrollbar {
   width: 4px;
 }
 .scroll-quiet::-webkit-scrollbar-thumb {
-  background-color: rgba(243, 240, 232, 0.2);
+  background-color: rgba(255, 255, 255, 0.16);
   border-radius: 999px;
 }
 
-/* Native bottom sheet dialog. */
+/* Native bottom sheet dialog (mobile only). */
 dialog.ledger-sheet {
   margin: auto auto 0 auto;
   padding: 0;
   width: 100%;
   max-width: 28rem;
-  max-height: 82dvh;
+  max-height: 85dvh;
   border: 0;
-  border-top: 1px solid rgba(243, 240, 232, 0.16);
-  border-radius: 1.25rem 1.25rem 0 0;
-  background-color: #1a2748;
-  color: #f3f0e8;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 1.5rem 1.5rem 0 0;
+  background-color: #0d0d0f;
+  color: #f5f5f4;
   overflow: hidden;
 }
 
@@ -67,7 +68,7 @@ dialog.ledger-sheet[open] {
 }
 
 dialog.ledger-sheet::backdrop {
-  background-color: rgba(7, 12, 24, 0.72);
+  background-color: rgba(0, 0, 0, 0.78);
   animation: backdrop-fade 180ms ease-out;
 }
 
@@ -89,11 +90,35 @@ dialog.ledger-sheet::backdrop {
   }
 }
 
+/* Level-driven mic halo during listening. */
+.mic-level-ring {
+  transform: scale(calc(1 + var(--mic-level, 0) * 0.36));
+  opacity: calc(0.18 + var(--mic-level, 0) * 0.55);
+  transition: transform 80ms linear, opacity 80ms linear;
+}
+
+/* Gentle breathing ring when speaking or requesting mic. */
+.mic-pulse-ring {
+  animation: mic-ring-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes mic-ring-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.14;
+  }
+}
+
 /* Live waveform state choreography. Driven by --level (0..1) during listening. */
 .wave-bar {
   transform-origin: center;
   border-radius: 999px;
-  background-color: #5b6d96;
+  background-color: rgba(255, 255, 255, 0.18);
   transform: scaleY(var(--bar-rest, 0.18));
   transition: background-color 180ms ease, transform 75ms linear;
 }
@@ -116,25 +141,25 @@ dialog.ledger-sheet::backdrop {
 }
 
 .waveform[data-phase="processing"] .wave-bar {
-  background-color: #f3f0e8;
+  background-color: #f5f5f4;
   animation: wave-process 1.05s ease-in-out infinite;
   animation-delay: calc(var(--bar-index, 0) * 42ms);
 }
 
 .waveform[data-phase="speaking"] .wave-bar {
-  background-color: #4cc38a;
+  background-color: #ffb000;
   animation: wave-speak 0.85s ease-in-out infinite;
   animation-delay: calc(var(--bar-dist, 0) * 70ms + var(--bar-alt, 0) * 140ms);
 }
 
 .waveform[data-phase="saved"] .wave-bar {
-  background-color: #4cc38a;
+  background-color: #3dd68c;
   transform: scaleY(var(--bar-saved, 0.42));
   transition: background-color 220ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .waveform[data-phase="error"] .wave-bar {
-  background-color: #e5484d;
+  background-color: #ff6b6e;
   transform: scaleY(0.14);
 }
 
@@ -176,6 +201,18 @@ dialog.ledger-sheet::backdrop {
   dialog.ledger-sheet[open],
   dialog.ledger-sheet::backdrop {
     animation: none;
+  }
+
+  .mic-level-ring {
+    transition: none;
+    transform: scale(1.12);
+    opacity: 0.35;
+  }
+
+  .mic-pulse-ring {
+    animation: none;
+    transform: scale(1.08);
+    opacity: 0.35;
   }
 
   .wave-bar {

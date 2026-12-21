@@ -7,8 +7,10 @@ export type UiStrings = {
   tabCustomers: string;
   tabsLabel: string;
   totalOutstanding: string;
+  customersOwing: (count: number) => string;
   trySaying: string;
   example: string;
+  examples: readonly [string, string, string];
   recentTransactions: string;
   ledgerTitle: string;
   customersTitle: string;
@@ -56,6 +58,11 @@ export type UiStrings = {
   send: string;
   youSaid: string;
   assistantReplyLabel: string;
+  confirmTitle: string;
+  newCustomerTag: string;
+  balanceBefore: string;
+  balanceAfter: string;
+  confirmHint: string;
   savedHeading: string;
   savedBody: string;
   balanceLabel: string;
@@ -71,8 +78,15 @@ const STRINGS: Record<Language, UiStrings> = {
     tabCustomers: 'Customers',
     tabsLabel: 'Ledger views',
     totalOutstanding: 'Total outstanding credit',
+    customersOwing: (count) =>
+      count === 0 ? 'All settled' : count === 1 ? '1 customer owes' : `${count} customers owe`,
     trySaying: 'Try saying',
     example: 'I gave Ramesh ₹450 of goods on credit.',
+    examples: [
+      'I gave Ramesh ₹450 of goods on credit.',
+      'I gave Anita Sharma ₹200 credit.',
+      'How much does Suresh owe?',
+    ],
     recentTransactions: 'Recent transactions',
     ledgerTitle: 'Ledger',
     customersTitle: 'Customers',
@@ -120,6 +134,11 @@ const STRINGS: Record<Language, UiStrings> = {
     send: 'Send',
     youSaid: 'You said',
     assistantReplyLabel: 'Assistant reply',
+    confirmTitle: 'Confirm entry',
+    newCustomerTag: 'New customer',
+    balanceBefore: 'Before',
+    balanceAfter: 'After',
+    confirmHint: 'Say yes to save, or say the correction.',
     savedHeading: 'Saved',
     savedBody: 'The transaction is recorded in your ledger.',
     balanceLabel: 'Balance',
@@ -133,8 +152,14 @@ const STRINGS: Record<Language, UiStrings> = {
     tabCustomers: 'ग्राहक',
     tabsLabel: 'खाता देखें',
     totalOutstanding: 'कुल बकाया उधार',
+    customersOwing: (count) => (count === 0 ? 'कोई बकाया नहीं' : `${count} ग्राहकों पर बकाया`),
     trySaying: 'बोलकर देखें',
     example: 'रमेश को 450 रुपये का सामान उधार दिया।',
+    examples: [
+      'रमेश को 450 रुपये का सामान उधार दिया।',
+      'अनीता शर्मा को 200 रुपये उधार दिए।',
+      'सुरेश पर कितना बकाया है?',
+    ],
     recentTransactions: 'हाल के लेन-देन',
     ledgerTitle: 'खाता',
     customersTitle: 'ग्राहक',
@@ -182,6 +207,11 @@ const STRINGS: Record<Language, UiStrings> = {
     send: 'भेजें',
     youSaid: 'आपने कहा',
     assistantReplyLabel: 'सहायक का जवाब',
+    confirmTitle: 'दर्ज करने से पहले जांचें',
+    newCustomerTag: 'नए ग्राहक',
+    balanceBefore: 'पहले',
+    balanceAfter: 'बाद में',
+    confirmHint: 'सेव करने के लिए हाँ बोलें, या सुधार बताएं।',
     savedHeading: 'सेव हो गया',
     savedBody: 'लेन-देन आपके खाते में दर्ज हो गया है।',
     balanceLabel: 'बकाया',
@@ -195,8 +225,15 @@ const STRINGS: Record<Language, UiStrings> = {
     tabCustomers: 'కస్టమర్లు',
     tabsLabel: 'ఖాతా వీక్షణలు',
     totalOutstanding: 'మొత్తం బాకీ',
+    customersOwing: (count) =>
+      count === 0 ? 'బాకీలు ఏమీ లేవు' : count === 1 ? '1 కస్టమర్ బాకీ' : `${count} కస్టమర్లు బాకీ`,
     trySaying: 'ఇలా చెప్పండి',
     example: 'రమేష్‌కు 450 రూపాయల సామాను అప్పుగా ఇచ్చాను.',
+    examples: [
+      'రమేష్‌కు 450 రూపాయల సామాను అప్పుగా ఇచ్చాను.',
+      'అనిత శర్మకు 200 రూపాయలు అప్పు ఇచ్చాను.',
+      'సురేష్ ఎంత బాకీ ఉన్నారు?',
+    ],
     recentTransactions: 'ఇటీవలి లావాదేవీలు',
     ledgerTitle: 'ఖాతా',
     customersTitle: 'కస్టమర్లు',
@@ -244,6 +281,11 @@ const STRINGS: Record<Language, UiStrings> = {
     send: 'పంపు',
     youSaid: 'మీరు చెప్పింది',
     assistantReplyLabel: 'సహాయకుడి సమాధానం',
+    confirmTitle: 'నమోదు నిర్ధారణ',
+    newCustomerTag: 'కొత్త కస్టమర్',
+    balanceBefore: 'ముందు',
+    balanceAfter: 'తర్వాత',
+    confirmHint: 'సేవ్ చేయడానికి అవును అని చెప్పండి, లేదా మార్పు చెప్పండి.',
     savedHeading: 'సేవ్ అయింది',
     savedBody: 'లావాదేవీ మీ ఖాతాలో నమోదైంది.',
     balanceLabel: 'బాకీ',

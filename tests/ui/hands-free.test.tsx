@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakePlayer, createFakeVad, createScriptedRecorder, createScriptedSpeech } from '@/lib/audio/fakes';
 import type { AudioPayload, VoiceAdapters, VoicePlayer } from '@/lib/audio/types';
 import { SILENCE_TIMEOUT_MS, useVoiceSession } from '@/hooks/use-voice-session';
-import { REPEATED_REPLY_NOTICE } from '@/hooks/voice-session-state';
-import { findButton, installApi, json, press, primaryButton, renderScreen, selectLanguage, statusText, tick, view, waitFor } from './harness';
+import { faultCopy, noticeCopy } from '@/hooks/voice-session-state';
+import { apiError, findButton, installApi, json, press, primaryButton, renderScreen, selectLanguage, statusText, tick, view, waitFor } from './harness';
 
 const REPLY_AUDIO: AudioPayload = { mimeType: 'audio/mpeg', base64: 'QUJD' };
 
@@ -306,7 +306,7 @@ describe('hands-free voice flow', () => {
 
     // Second identical reply stops auto-reopen and asks the user to tap the mic.
     await act(async () => vad.triggerSpeechEnd());
-    await waitFor(() => expect(sessionRef!.ui.notice).toBe(REPEATED_REPLY_NOTICE));
+    await waitFor(() => expect(sessionRef!.ui.notice).toBe(noticeCopy('hi-IN').repeatedReply));
     expect(sessionRef!.ui.phase).toBe('idle');
     expect(sessionRef!.ui.micActive).toBe(false);
     expect(vad.log.active).toBe(false);
@@ -393,6 +393,104 @@ describe('hands-free voice flow', () => {
     await act(async () => vad.triggerSpeechEnd());
     await waitFor(() => expect(vad.log.active).toBe(false));
     expect(levels).toEqual([0.4, 1, 0, 0]);
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it('exposes ui.draft during speaking and clears it on end and non-confirmation states', async () => {
+    const recorder = createScriptedRecorder();
+    const vad = createFakeVad();
+    const player = heldPlayer();
+    const draft = { customerName: 'Ramesh', amountPaise: 45000, priorBalancePaise: 80000, isNewCustomer: false };
+    installApi({
+      'POST /api/voice/session': [
+        json(201, view({ draft: null })),
+        json(201, view({ draft: null })),
+      ],
+      'POST /api/voice/turn': [
+        json(200, view({
+          version: 2,
+          state: 'AwaitingConfirmation',
+          reply: { text: 'Ramesh ka 800 rupaye baaki hai. 450 aur jodne par 1,250. Jod doon?' },
+          audio: REPLY_AUDIO,
+          draft,
+        })),
+        json(200, view({
+          version: 3,
+          state: 'Completed',
+          reply: { text: 'Saved.' },
+          committedTransactionId: 'tx-1',
+          draft,
+          listenAfterSpeak: false,
+        })),
+      ],
+    });
+    let sessionRef: ReturnType<typeof useVoiceSession> | null = null;
+    const adapters: VoiceAdapters = { recorder, speech: createScriptedSpeech(['Ramesh ko 450', 'haan']), player, vad };
+    function Probe() {
+      sessionRef = useVoiceSession(adapters);
+      return null;
+    }
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => { root.render(<Probe />); });
+    await act(async () => sessionRef!.start('hi-IN'));
+    expect(sessionRef!.ui.draft).toBeNull();
+
+    await act(async () => vad.triggerSpeechEnd());
+    await waitFor(() => expect(sessionRef!.ui.phase).toBe('speaking'));
+    expect(sessionRef!.ui.draft).toEqual(draft);
+
+    await act(async () => player.finish());
+    await waitFor(() => expect(sessionRef!.ui.phase).toBe('listening'));
+    expect(sessionRef!.ui.draft).toEqual(draft);
+
+    await act(async () => sessionRef!.end());
+    expect(sessionRef!.ui.draft).toBeNull();
+
+    await act(async () => sessionRef!.start('hi-IN'));
+    await waitFor(() => expect(vad.log.active).toBe(true));
+    await act(async () => vad.triggerSpeechEnd());
+    await waitFor(() => expect(sessionRef!.ui.phase).toBe('speaking'));
+    expect(sessionRef!.ui.draft).toBeNull();
+    await act(async () => player.finish());
+    await waitFor(() => expect(sessionRef!.ui.phase).toBe('saved'));
+    expect(sessionRef!.ui.draft).toBeNull();
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it.each(['hi-IN', 'te-IN', 'en-IN'] as const)('localizes notices and fault messages for %s', async (lang) => {
+    const recorder = createScriptedRecorder();
+    const vad = createFakeVad();
+    installApi({
+      'POST /api/voice/session': [
+        json(201, view({ language: lang })),
+        apiError(429, 'rate_limited'),
+      ],
+    });
+    let sessionRef: ReturnType<typeof useVoiceSession> | null = null;
+    const adapters: VoiceAdapters = { recorder, speech: createScriptedSpeech(['   ']), player: createFakePlayer(), vad };
+    function Probe() {
+      sessionRef = useVoiceSession(adapters);
+      return null;
+    }
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => { root.render(<Probe />); });
+    await act(async () => sessionRef!.setLanguage(lang));
+    await act(async () => sessionRef!.start(lang));
+    await waitFor(() => expect(vad.log.active).toBe(true));
+
+    await act(async () => vad.triggerSpeechEnd());
+    await waitFor(() => expect(sessionRef!.ui.notice).toBe(noticeCopy(lang).heardNothing));
+
+    await act(async () => sessionRef!.newConversation());
+    await waitFor(() => expect(sessionRef!.ui.fault).toEqual(faultCopy('rate_limited', lang)));
 
     await act(async () => root.unmount());
     container.remove();

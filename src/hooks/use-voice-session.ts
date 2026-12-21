@@ -3,17 +3,13 @@ import type { AudioPayload, Language, VoiceAdapters } from '@/lib/audio/types';
 import { MicrophoneError } from '@/lib/audio/types';
 import { type SessionView, type VoiceFailure, getSession, sendTurn, startSession } from '@/lib/api/voice-api';
 import {
-  AUDIO_FAILED_NOTICE,
   DEFAULT_LANGUAGE,
-  FAULT_COPY,
-  HEARD_NOTHING_NOTICE,
   MAX_TRANSCRIPT_CHARS,
-  RECORD_FAILED_NOTICE,
-  REPEATED_REPLY_NOTICE,
   SILENCE_TIMEOUT_MS,
-  STALE_NOTICE,
+  faultCopy,
   initialUi,
   micNotice,
+  noticeCopy,
   type VoiceUi,
 } from './voice-session-state';
 
@@ -30,6 +26,7 @@ type Presentation = { playable: boolean; listen: boolean; detectRepeat?: boolean
 export function useVoiceSession(adapters: VoiceAdapters) {
   const [ui, setUi] = useState<VoiceUi>(() => initialUi(DEFAULT_LANGUAGE));
   const adaptersRef = useRef(adapters);
+  const uiLanguage = useRef<Language>(DEFAULT_LANGUAGE);
   const session = useRef<Session | null>(null);
   const micOn = useRef(false);
   const busy = useRef(false);
@@ -114,7 +111,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
       silenceTimer.current = null;
       if (gen !== generation.current || !micOn.current) return;
       stopMic();
-      patch({ phase: 'idle', micActive: false, notice: HEARD_NOTHING_NOTICE });
+      patch({ phase: 'idle', micActive: false, notice: noticeCopy(uiLanguage.current).heardNothing });
     }, SILENCE_TIMEOUT_MS);
   }
 
@@ -181,6 +178,14 @@ export function useVoiceSession(adapters: VoiceAdapters) {
     const closed = view.state === 'Completed' || view.state === 'Cancelled';
     const awaiting = view.state === 'Clarification' || view.state === 'AwaitingConfirmation';
     const committed = view.committedTransactionId;
+    const draft = view.state === 'AwaitingConfirmation' && view.draft
+      ? {
+          customerName: view.draft.customerName,
+          amountPaise: view.draft.amountPaise,
+          priorBalancePaise: view.draft.isNewCustomer ? null : view.draft.priorBalancePaise,
+          isNewCustomer: view.draft.isNewCustomer,
+        }
+      : null;
     const replyText = view.reply?.text ?? null;
     const repeated = Boolean(options.detectRepeat && replyText !== null && replyText === lastReplyText.current);
     if (options.detectRepeat) lastReplyText.current = replyText;
@@ -196,6 +201,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
       awaitingAnswer: awaiting,
       transcript,
       reply: view.reply ? { text: view.reply.text, language: view.language } : null,
+      draft,
       balance: view.balance ?? null,
       committedTransactionId: committed,
       fault: null,
@@ -209,14 +215,14 @@ export function useVoiceSession(adapters: VoiceAdapters) {
         else if (speakText !== null && player.speak) await player.speak(speakText, view.language);
       } catch {
         if (gen !== generation.current) return;
-        patch({ notice: AUDIO_FAILED_NOTICE });
+        patch({ notice: noticeCopy(uiLanguage.current).audioFailed });
       }
       if (gen !== generation.current) return;
     }
     if (options.listen && !closed) {
       if (repeated) {
         stopMic();
-        patch({ phase: 'idle', micActive: false, notice: REPEATED_REPLY_NOTICE });
+        patch({ phase: 'idle', micActive: false, notice: noticeCopy(uiLanguage.current).repeatedReply });
         return;
       }
       const failure = await startMic(gen);
@@ -225,7 +231,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
         phase: failure ? 'idle' : 'listening',
         micActive: micOn.current,
         micBlocked: failure !== null,
-        notice: failure ? micNotice(failure) : null,
+        notice: failure ? micNotice(failure, uiLanguage.current) : null,
       });
       if (!failure) void startVad(gen);
       return;
@@ -237,9 +243,10 @@ export function useVoiceSession(adapters: VoiceAdapters) {
   async function handleFailure(gen: number, failure: VoiceFailure, retry: RetryAction) {
     if (gen !== generation.current) return;
     if (failure === 'version_conflict' && retry.kind === 'turn') {
-      await refresh(gen, STALE_NOTICE);
+      await refresh(gen, noticeCopy(uiLanguage.current).stale);
       return;
     }
+    const terminal = failure === 'session_expired' || failure === 'session_closed' || failure === 'session_not_found' || failure === 'unauthorized';
     if (failure === 'session_expired' || failure === 'session_closed') {
       if (session.current) session.current.closed = true;
       stopAll();
@@ -248,9 +255,9 @@ export function useVoiceSession(adapters: VoiceAdapters) {
       session.current = null;
       stopAll();
     }
-    const copy = FAULT_COPY[failure];
+    const copy = faultCopy(failure, uiLanguage.current);
     lastRetry.current = copy.action === 'retry' ? retry : null;
-    patch({ phase: 'error', micActive: false, closed: session.current?.closed ?? false, fault: copy });
+    patch({ phase: 'error', micActive: false, closed: session.current?.closed ?? false, fault: copy, ...(terminal ? { draft: null } : {}) });
   }
 
   async function refresh(gen: number, notice: string | null) {
@@ -288,6 +295,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
       session.current = null;
       lastRetry.current = null;
       lastReplyText.current = null;
+      uiLanguage.current = language;
       patch({ ...initialUi(language), phase: 'requesting-mic' });
       // The microphone is requested in the same tap as the session, before any await can drop the gesture.
       const [failure, result] = await Promise.all([startMic(gen), startSession(language)]);
@@ -298,7 +306,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
         await handleFailure(gen, result.failure, { kind: 'start', language });
         return;
       }
-      patch({ micBlocked: failure !== null, notice: failure ? micNotice(failure) : null });
+      patch({ micBlocked: failure !== null, notice: failure ? micNotice(failure, language) : null });
       await presentView(gen, result.view, null, { playable: true, listen: failure === null && result.view.listenAfterSpeak });
     } finally {
       settle(gen);
@@ -322,7 +330,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
           audio = await adaptersRef.current.recorder.stop();
         } catch {
           micOn.current = false;
-          if (gen === generation.current) patch({ phase: 'idle', notice: RECORD_FAILED_NOTICE });
+          if (gen === generation.current) patch({ phase: 'idle', notice: noticeCopy(uiLanguage.current).recordFailed });
           return;
         }
       }
@@ -336,7 +344,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
       }
       if (gen !== generation.current) return;
       if (!transcript) {
-        patch({ phase: 'idle', notice: HEARD_NOTHING_NOTICE });
+        patch({ phase: 'idle', notice: noticeCopy(uiLanguage.current).heardNothing });
         return;
       }
       await turn(gen, transcript.slice(0, MAX_TRANSCRIPT_CHARS));
@@ -371,7 +379,7 @@ export function useVoiceSession(adapters: VoiceAdapters) {
         phase: failure ? 'idle' : 'listening',
         micActive: micOn.current,
         micBlocked: failure !== null,
-        notice: failure ? micNotice(failure) : null,
+        notice: failure ? micNotice(failure, uiLanguage.current) : null,
       });
       if (!failure) void startVad(gen);
     } finally {
@@ -422,7 +430,10 @@ export function useVoiceSession(adapters: VoiceAdapters) {
     retry: () => void retry(),
     end,
     newConversation,
-    setLanguage: (language: Language) => patch({ language }),
+    setLanguage: (language: Language) => {
+      uiLanguage.current = language;
+      patch({ language });
+    },
     subscribeLevel,
   };
 }

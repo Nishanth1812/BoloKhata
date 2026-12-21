@@ -2,7 +2,7 @@
 import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { VoiceWaveform, clampLevel, type LevelSubscriber } from '@/components/voice/voice-waveform';
+import { VoiceWaveform, clampLevel, scaleLevel, type LevelSubscriber } from '@/components/voice/voice-waveform';
 import type { VoicePhase } from '@/hooks/use-voice-session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,6 +45,20 @@ describe('clampLevel', () => {
   });
 });
 
+describe('scaleLevel', () => {
+  it('applies perceptual sqrt(level * 5) scaling clamped to [0, 1]', () => {
+    expect(scaleLevel(-0.2)).toBe(0);
+    expect(scaleLevel(0)).toBe(0);
+    expect(scaleLevel(0.01)).toBeCloseTo(Math.sqrt(0.05), 5);
+    expect(scaleLevel(0.05)).toBeCloseTo(0.5, 5);
+    expect(scaleLevel(0.128)).toBeCloseTo(0.8, 5);
+    expect(scaleLevel(0.2)).toBe(1);
+    expect(scaleLevel(0.75)).toBe(1);
+    expect(scaleLevel(Number.NaN)).toBe(0);
+    expect(scaleLevel(null)).toBe(0);
+  });
+});
+
 describe('VoiceWaveform', () => {
   it('works cleanly when subscribeLevel is omitted', () => {
     const { container } = mount(<VoiceWaveform phase="idle" />);
@@ -55,7 +69,7 @@ describe('VoiceWaveform', () => {
     expect(el?.style.getPropertyValue('--level')).toBe('0.000');
   });
 
-  it('updates CSS variable --level without triggering React re-renders and resets to 0 on unsubscribe', () => {
+  it('updates CSS variable --level perceptually without triggering React re-renders and resets to 0 on unsubscribe', () => {
     let emit: (level: number) => void = () => undefined;
     const unsubscribe = vi.fn();
     const subscribeLevel: LevelSubscriber = vi.fn((cb) => {
@@ -75,10 +89,17 @@ describe('VoiceWaveform', () => {
     expect(subscribeLevel).toHaveBeenCalledTimes(1);
     expect(renderCount.current).toBe(1);
 
-    emit(0.75);
-    expect(el?.style.getPropertyValue('--level')).toBe('0.750');
-    expect(el?.dataset.level).toBe('0.750');
+    // Typical quiet speech RMS visibly drives the waveform
+    emit(0.05);
+    expect(el?.style.getPropertyValue('--level')).toBe('0.500');
+    expect(el?.dataset.level).toBe('0.500');
     expect(renderCount.current).toBe(1);
+
+    emit(0.128);
+    expect(el?.style.getPropertyValue('--level')).toBe('0.800');
+
+    emit(0.75);
+    expect(el?.style.getPropertyValue('--level')).toBe('1.000');
 
     emit(1.9);
     expect(el?.style.getPropertyValue('--level')).toBe('1.000');
@@ -89,13 +110,10 @@ describe('VoiceWaveform', () => {
     emit(Number.NaN);
     expect(el?.style.getPropertyValue('--level')).toBe('0.000');
 
-    emit(0.62);
-    expect(el?.style.getPropertyValue('--level')).toBe('0.620');
-    expect(renderCount.current).toBe(1);
-
     // Final 0 when stopped
     emit(0);
     expect(el?.style.getPropertyValue('--level')).toBe('0.000');
+    expect(renderCount.current).toBe(1);
 
     act(() => root.unmount());
     expect(unsubscribe).toHaveBeenCalledTimes(1);
@@ -110,7 +128,7 @@ describe('VoiceWaveform', () => {
     expect(el?.style.getPropertyValue('--level')).toBe('0.000');
 
     const badUnsubSubscribe: LevelSubscriber = (cb) => {
-      cb(0.8);
+      cb(0.128);
       return () => {
         throw new Error('already disposed');
       };
@@ -130,8 +148,8 @@ describe('VoiceWaveform', () => {
     const { root, container } = mount(<VoiceWaveform phase="listening" subscribeLevel={subscribeLevel} />);
     const el = container.querySelector<HTMLElement>('.waveform');
 
-    emit(0.9);
-    expect(el?.style.getPropertyValue('--level')).toBe('0.900');
+    emit(0.128);
+    expect(el?.style.getPropertyValue('--level')).toBe('0.800');
 
     for (const phase of phases) {
       act(() => root.render(<VoiceWaveform phase={phase} subscribeLevel={subscribeLevel} />));

@@ -40,6 +40,12 @@ export function clampLevel(raw: unknown): number {
   return raw;
 }
 
+/** Perceptual curve for speech RMS (typically 0.01-0.2) so quiet talking visibly moves the bars. */
+export function scaleLevel(raw: unknown): number {
+  const clamped = clampLevel(raw);
+  return clampLevel(Math.sqrt(clamped * 5));
+}
+
 /**
  * Live audio waveform driven through a DOM ref + CSS variable so mic level ticks
  * never trigger React re-renders. Visual silhouette distinguishes every voice phase.
@@ -60,7 +66,7 @@ export function VoiceWaveform({
     if (!node) return;
 
     const applyLevel = (raw: number) => {
-      const value = clampLevel(raw);
+      const value = scaleLevel(raw);
       node.style.setProperty('--level', value.toFixed(3));
       node.dataset.level = value.toFixed(3);
     };
@@ -106,12 +112,12 @@ export function VoiceWaveform({
       data-awaiting-answer={awaitingAnswer ? 'true' : 'false'}
       data-level="0.000"
       style={{ '--level': '0' } as CSSProperties}
-      className="waveform flex h-12 w-full items-center justify-center gap-1.5 px-4"
+      className="waveform flex h-11 w-full items-center justify-center gap-1.5 px-4"
     >
       {BARS.map((bar) => (
         <span
           key={bar.index}
-          className="wave-bar h-10 w-1.5 shrink-0"
+          className="wave-bar h-9 w-1 shrink-0"
           style={
             {
               '--bar-index': bar.index,
