@@ -63,6 +63,29 @@ function fakeMicVadFactory() {
 }
 
 describe('SileroVadDetector', () => {
+  it('pauses when stopped while the detector is still attaching, so the next turn can start it again', async () => {
+    const { factory, instances } = fakeMicVadFactory();
+    let finishAttaching = () => undefined as void;
+    const detector = new SileroVadDetector(() => ({}) as MediaStream, {
+      createMicVad: async (options) => {
+        const instance = (await factory(options)) as FakeMicVad;
+        const attach = instance.start;
+        instance.start = () => new Promise<void>((resolve) => {
+          finishAttaching = () => void attach().then(resolve);
+        });
+        return instance;
+      },
+    });
+    const callbacks = { onSpeechStart: () => undefined, onSpeechEnd: () => undefined };
+    const starting = detector.start(callbacks);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await detector.stop();
+    finishAttaching();
+    await starting;
+    expect(instances[0]!.listening).toBe(false);
+    expect(instances[0]!.pauses).toBe(1);
+  });
+
   it('loads the model with self-hosted assets and a non-auto-starting instance, then starts it', async () => {
     const stream = { id: 'stream-1' } as unknown as MediaStream;
     const { factory, instances } = fakeMicVadFactory();

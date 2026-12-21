@@ -82,6 +82,9 @@ export class SileroVadDetector implements VoiceActivityDetector {
     const vad = await this.ensureVad();
     if (!this.wanting || this.callbacks !== callbacks) return;
     await vad.start();
+    // stop() can land while start() is still attaching. Without this pause the detector stays "listening" on a
+    // dead stream and every later start() is a no-op.
+    if (!this.wanting && vad.listening) await vad.pause();
   }
 
   async stop(): Promise<void> {
