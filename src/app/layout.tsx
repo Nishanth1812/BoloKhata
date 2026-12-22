@@ -36,7 +36,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
-      lang="hi-IN"
+      lang="en-IN"
       className={`${anekLatin.variable} ${anekDevanagari.variable} ${anekTelugu.variable}`}
     >
       <body>{children}</body>
