@@ -98,6 +98,8 @@ describe('Sarvam TTS client', () => {
       model: 'bulbul:v4-flash',
       speaker: 'ritu_hi_customer',
       output_audio_codec: 'wav',
+      pace: 1.05,
+      speech_sample_rate: 24000,
     });
   });
 
@@ -109,6 +111,9 @@ describe('Sarvam TTS client', () => {
     const body = JSON.parse(String(fetchFn.mock.calls[0][1]?.body));
     expect(body.language_code).toBe(language);
     expect(body.speaker).toBe(speaker);
+    expect(body.model).toBe('bulbul:v4-flash');
+    expect(body.pace).toBe(1.05);
+    expect(body.speech_sample_rate).toBe(24000);
   });
 
   it('rejects empty and overlong text without a network call', async () => {

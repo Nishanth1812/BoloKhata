@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import type { Language } from '@/lib/audio/types';
 
+export const draftViewSchema = z.object({
+  customerName: z.string().min(1),
+  amountPaise: z.number().int().positive().safe(),
+  priorBalancePaise: z.number().int().safe().nullable(),
+  isNewCustomer: z.boolean(),
+});
+
+export type DraftView = z.infer<typeof draftViewSchema>;
+
 /** Mirrors SessionView from the voice API README. Only the fields the screen uses are required. */
 export const sessionViewSchema = z.object({
   sessionId: z.string().min(1),
@@ -11,6 +20,7 @@ export const sessionViewSchema = z.object({
   reply: z.object({ text: z.string() }).nullable(),
   audio: z.object({ mimeType: z.string(), base64: z.string() }).nullable().optional(),
   committedTransactionId: z.string().nullable(),
+  draft: draftViewSchema.nullable().optional(),
   balance: z.object({ customerName: z.string(), amountPaise: z.number().int() }).optional(),
   listenAfterSpeak: z.boolean(),
 });

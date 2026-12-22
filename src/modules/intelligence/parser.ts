@@ -5,10 +5,13 @@
  */
 import { parseIntent, type Intent } from './intents';
 import { normalize } from './normalize';
-import { buildRequest, DEFAULT_MODELS, type ParserInput } from './prompt';
+import { buildRequest, DEFAULT_MODEL, type ParserInput } from './prompt';
+
+const ENDPOINT = 'https://api.sarvam.ai/v1/chat/completions';
+const DEFAULT_TIMEOUT_MS = 5000;
 
 export type ParseResult = { ok: true; intent: Intent; model: string } | { ok: false; reason: 'invalid_output' | 'rate_limited' | 'timeout' | 'network' | 'empty_transcript' | 'transcript_too_long' | 'unauthorized' };
-export function createIntentParser(options: { apiKey: string; fetch?: typeof fetch; models?: string[]; timeoutMs?: number; now?: () => number }) {
+export function createIntentParser(options: { apiKey: string; fetch?: typeof fetch; model?: string; timeoutMs?: number; now?: () => number }) {
   return { async parseUtterance(input: ParserInput): Promise<ParseResult> {
     const transcript = input.transcript.replace(/[\p{Cc}]/gu, '').trim();
     if (!transcript) return { ok: false, reason: 'empty_transcript' };
@@ -16,9 +19,9 @@ export function createIntentParser(options: { apiKey: string; fetch?: typeof fet
     for (let attempt = 0; attempt < 2; attempt++) {
       const controller = new AbortController();
       let timedOut = false;
-      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, options.timeoutMs ?? 8000);
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
       try {
-        const response = await (options.fetch ?? fetch)('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${options.apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(buildRequest({ ...input, transcript }, options.models ?? DEFAULT_MODELS)), signal: controller.signal });
+        const response = await (options.fetch ?? fetch)(ENDPOINT, { method: 'POST', headers: { 'api-subscription-key': options.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify(buildRequest({ ...input, transcript }, options.model ?? DEFAULT_MODEL)), signal: controller.signal });
         if (response.status === 429) return { ok: false, reason: 'rate_limited' };
         if (response.status === 401 || response.status === 403) return { ok: false, reason: 'unauthorized' };
         if (!response.ok) return { ok: false, reason: 'network' };

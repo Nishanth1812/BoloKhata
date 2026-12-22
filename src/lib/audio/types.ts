@@ -31,7 +31,8 @@ export interface VoicePlayer {
 
 export type VadCallbacks = {
   onSpeechStart: () => void;
-  onSpeechEnd: () => void;
+  onSpeechEnd: (audio?: AudioPayload) => void;
+  onLevel?: (level: number) => void;
 };
 
 /**
@@ -44,6 +45,8 @@ export interface VoiceActivityDetector {
   stop(): Promise<void> | void;
   /** Releases the model and audio resources. Optional; adapters that hold none can omit it. */
   dispose?(): Promise<void> | void;
+  /** Best-effort preload of the detector module and assets without opening the mic. Never throws. */
+  preload?(): Promise<void> | void;
 }
 
 export type VoiceAdapters = { recorder: VoiceRecorder; speech: VoiceSpeech; player: VoicePlayer; vad?: VoiceActivityDetector };

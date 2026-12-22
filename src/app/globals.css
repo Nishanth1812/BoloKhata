@@ -1,14 +1,236 @@
 @import "tailwindcss";
 
-/* System stack with native-script fallbacks for Hindi and Telugu; no webfont download on low-end Android. */
+@theme inline {
+  --color-ink: #000000;
+  --color-surface: #0d0d0f;
+  --color-surface-raised: #161619;
+  --color-hairline: rgba(255, 255, 255, 0.09);
+  --color-cream: #f5f5f4;
+  --color-muted: #a1a1aa;
+  --color-marigold: #ffb000;
+  --color-leaf: #3dd68c;
+  --color-cloth: #ff6b6e;
+  --color-cloth-text: #ff6b6e;
+  --color-cloth-fill: #ff6b6e;
+  --font-sans:
+    var(--font-anek-latin), var(--font-anek-devanagari), var(--font-anek-telugu), system-ui, -apple-system,
+    "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Telugu", "Nirmala UI", sans-serif;
+}
+
+html,
 body {
-  font-family:
-    system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Telugu",
-    "Nirmala UI", sans-serif;
-  background-color: #faf6ee;
+  height: 100%;
+  background-color: #000000;
+  color: #f5f5f4;
+  font-family: var(--font-sans);
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
 }
 
 :focus-visible {
-  outline: 3px solid #b45309;
+  outline: 2px solid #ffb000;
   outline-offset: 2px;
+}
+
+/* Quiet scrollbars inside caption and ledger areas. */
+.scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+.scroll-quiet::-webkit-scrollbar {
+  width: 4px;
+}
+.scroll-quiet::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+/* Native bottom sheet dialog (mobile only). */
+dialog.ledger-sheet {
+  margin: auto auto 0 auto;
+  padding: 0;
+  width: 100%;
+  max-width: 28rem;
+  max-height: 85dvh;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 1.5rem 1.5rem 0 0;
+  background-color: #0d0d0f;
+  color: #f5f5f4;
+  overflow: hidden;
+}
+
+dialog.ledger-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  animation: sheet-rise 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+dialog.ledger-sheet::backdrop {
+  background-color: rgba(0, 0, 0, 0.78);
+  animation: backdrop-fade 180ms ease-out;
+}
+
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Level-driven mic halo during listening. */
+.mic-level-ring {
+  transform: scale(calc(1 + var(--mic-level, 0) * 0.36));
+  opacity: calc(0.18 + var(--mic-level, 0) * 0.55);
+  transition: transform 80ms linear, opacity 80ms linear;
+}
+
+/* Gentle breathing ring when speaking or requesting mic. */
+.mic-pulse-ring {
+  animation: mic-ring-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes mic-ring-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.14;
+  }
+}
+
+/* Live waveform state choreography. Driven by --level (0..1) during listening. */
+.wave-bar {
+  transform-origin: center;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.18);
+  transform: scaleY(var(--bar-rest, 0.18));
+  transition: background-color 180ms ease, transform 75ms linear;
+}
+
+.waveform[data-phase="requesting-mic"] .wave-bar {
+  background-color: #ffb000;
+  animation: wave-request 1.2s ease-in-out infinite;
+  animation-delay: calc(var(--bar-dist, 0) * 60ms);
+}
+
+.waveform[data-phase="listening"] .wave-bar {
+  background-color: #ffb000;
+  transform: scaleY(
+    clamp(
+      0.16,
+      calc(var(--bar-rest, 0.22) + var(--level, 0) * var(--bar-gain, 0.82)),
+      1
+    )
+  );
+}
+
+.waveform[data-phase="processing"] .wave-bar {
+  background-color: #f5f5f4;
+  animation: wave-process 1.05s ease-in-out infinite;
+  animation-delay: calc(var(--bar-index, 0) * 42ms);
+}
+
+.waveform[data-phase="speaking"] .wave-bar {
+  background-color: #ffb000;
+  animation: wave-speak 0.85s ease-in-out infinite;
+  animation-delay: calc(var(--bar-dist, 0) * 70ms + var(--bar-alt, 0) * 140ms);
+}
+
+.waveform[data-phase="saved"] .wave-bar {
+  background-color: #3dd68c;
+  transform: scaleY(var(--bar-saved, 0.42));
+  transition: background-color 220ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.waveform[data-phase="error"] .wave-bar {
+  background-color: #ff6b6e;
+  transform: scaleY(0.14);
+}
+
+@keyframes wave-request {
+  0%,
+  100% {
+    transform: scaleY(0.16);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scaleY(0.46);
+    opacity: 1;
+  }
+}
+
+@keyframes wave-process {
+  0%,
+  100% {
+    transform: scaleY(0.18);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scaleY(0.76);
+    opacity: 0.95;
+  }
+}
+
+@keyframes wave-speak {
+  0%,
+  100% {
+    transform: scaleY(0.22);
+  }
+  50% {
+    transform: scaleY(var(--bar-speak, 0.88));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.ledger-sheet[open],
+  dialog.ledger-sheet::backdrop {
+    animation: none;
+  }
+
+  .mic-level-ring {
+    transition: none;
+    transform: scale(1.12);
+    opacity: 0.35;
+  }
+
+  .mic-pulse-ring {
+    animation: none;
+    transform: scale(1.08);
+    opacity: 0.35;
+  }
+
+  .wave-bar {
+    transition: none;
+    animation: none !important;
+  }
+
+  .waveform[data-phase="requesting-mic"] .wave-bar {
+    transform: scaleY(0.32);
+    opacity: 0.8;
+  }
+
+  .waveform[data-phase="processing"] .wave-bar {
+    transform: scaleY(var(--bar-saved, 0.42));
+    opacity: 0.85;
+  }
+
+  .waveform[data-phase="speaking"] .wave-bar {
+    transform: scaleY(var(--bar-speak, 0.65));
+  }
 }

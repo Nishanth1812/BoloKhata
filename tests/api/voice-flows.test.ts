@@ -47,18 +47,25 @@ describe('happy path credit', () => {
     const v = new Visitor();
     const started = await v.start(language);
     expect(started.status).toBe(201);
-    expect(started.body).toMatchObject({ state: 'Listening', language, listenAfterSpeak: true, committedTransactionId: null, audio: null });
+    expect(started.body).toMatchObject({ state: 'Listening', language, listenAfterSpeak: true, committedTransactionId: null, audio: null, draft: null });
     const workspaceId = workspaceOf(v);
     const before = await ledgerRows(workspaceId);
 
     const asked = await v.turn(started.body.sessionId, started.body.version, credit);
     expect(asked.status).toBe(200);
-    expect(asked.body).toMatchObject({ state: 'AwaitingConfirmation', reply: { key: readbackKey }, listenAfterSpeak: true, committedTransactionId: null });
+    expect(asked.body).toMatchObject({
+      state: 'AwaitingConfirmation',
+      reply: { key: readbackKey },
+      listenAfterSpeak: true,
+      committedTransactionId: null,
+      draft: { customerName: name, amountPaise: amount, priorBalancePaise: balanceAfter - amount, isNewCustomer: false },
+    });
+    expect(Object.keys(asked.body.draft).sort()).toEqual(['amountPaise', 'customerName', 'isNewCustomer', 'priorBalancePaise']);
     expect(await ledgerRows(workspaceId)).toHaveLength(before.length);
 
     const done = await v.turn(sessionOf(started), asked.body.version, approval);
     expect(done.status).toBe(200);
-    expect(done.body).toMatchObject({ state: 'Completed', reply: { key: doneKey }, listenAfterSpeak: false, audio: null });
+    expect(done.body).toMatchObject({ state: 'Completed', reply: { key: doneKey }, listenAfterSpeak: false, audio: null, draft: null });
     expect(done.body.balance).toEqual({ customerName: name, amountPaise: balanceAfter });
 
     const after = await ledgerRows(workspaceId);
@@ -79,11 +86,15 @@ describe('customer resolution and new customers', () => {
     const started = await v.start('hi-IN');
     const workspaceId = workspaceOf(v);
     const asked = await v.turn(sessionOf(started), started.body.version, 'Mohan ko 100 rupaye diye');
-    expect(asked.body).toMatchObject({ state: 'Clarification', reply: { key: 'ask_create_customer' } });
+    expect(asked.body).toMatchObject({ state: 'Clarification', reply: { key: 'ask_create_customer' }, draft: null });
     expect((await customerRows(workspaceId)).some(c => c.name === 'Mohan')).toBe(false);
 
     const readback = await v.turn(sessionOf(started), asked.body.version, 'haan');
-    expect(readback.body).toMatchObject({ state: 'AwaitingConfirmation', reply: { key: 'readback' } });
+    expect(readback.body).toMatchObject({
+      state: 'AwaitingConfirmation',
+      reply: { key: 'readback' },
+      draft: { customerName: 'Mohan', amountPaise: 10000, priorBalancePaise: null, isNewCustomer: true },
+    });
     h.clock.now += 60_000;
     expect((await customerRows(workspaceId)).some(c => c.name === 'Mohan')).toBe(false);
 
@@ -132,7 +143,11 @@ describe('confirm, correct and cancel', () => {
     const rowsBefore = (await ledgerRows(workspaceId)).length;
     const asked = await v.turn(sessionOf(started), started.body.version, 'Ramesh ko 450 rupaye udhaar diya');
     const corrected = await v.turn(sessionOf(started), asked.body.version, 'Nahi, 350 rupaye the');
-    expect(corrected.body).toMatchObject({ state: 'AwaitingConfirmation', reply: { key: 'readback_after_correction' } });
+    expect(corrected.body).toMatchObject({
+      state: 'AwaitingConfirmation',
+      reply: { key: 'readback_after_correction' },
+      draft: { customerName: 'Ramesh', amountPaise: 35000, priorBalancePaise: 80000, isNewCustomer: false },
+    });
     expect((await ledgerRows(workspaceId)).length).toBe(rowsBefore);
     const beforeCommit = await ledgerRows(workspaceId);
     const done = await v.turn(sessionOf(started), corrected.body.version, 'haan');
@@ -148,7 +163,7 @@ describe('confirm, correct and cancel', () => {
     const rowsBefore = (await ledgerRows(workspaceId)).length;
     const asked = await v.turn(sessionOf(started), started.body.version, 'Ramesh ko 450 rupaye udhaar diya');
     const cancelled = await v.turn(sessionOf(started), asked.body.version, 'rehne do');
-    expect(cancelled.body).toMatchObject({ state: 'Cancelled', reply: { key: 'cancelled' }, committedTransactionId: null });
+    expect(cancelled.body).toMatchObject({ state: 'Cancelled', reply: { key: 'cancelled' }, committedTransactionId: null, draft: null });
     expect((await ledgerRows(workspaceId)).length).toBe(rowsBefore);
     const late = await v.turn(sessionOf(started), cancelled.body.version, 'haan');
     expect(late.status).toBe(409);

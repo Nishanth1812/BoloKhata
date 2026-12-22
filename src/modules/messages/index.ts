@@ -33,23 +33,88 @@ function templates(lang: Language): Record<MessageKey, Template> {
   const customer = (p: Params) => (p.customer ?? {}) as { name?: string; kind?: string };
   const aliases = (p: Params) => Array.isArray(p.candidates) ? p.candidates.map((c: { alias?: string }) => n(c.alias)).join(', ') : '';
   const read = (p: Params) => {
-    const c = customer(p), who = n(c.name), amount = a(p.amountPaise);
-    const prior = p.priorBalancePaise == null ? 0 : p.priorBalancePaise as number;
-    if (lang === 'hi-IN') return c.kind === 'new' ? `यह नए ग्राहक हैं। ${who} के नाम पर ${amount} जोड़ दूं?` : prior > 0 ? `${who} का पहले से ${a(prior)} उधार है। क्या मैं ${amount} और जोड़ दूं?` : `${who} के नाम पर ${amount} जोड़ दूं?`;
-    if (lang === 'te-IN') return c.kind === 'new' ? `ఇది కొత్త కస్టమర్. ${who} పేరుతో ${amount} చేర్చనా?` : prior > 0 ? `${who} ఇప్పటికే ${a(prior)} బాకీ ఉన్నారు. మరో ${amount} చేర్చనా?` : `${who} పేరుతో ${amount} చేర్చనా?`;
-    return c.kind === 'new' ? `This is a new customer. Add ${amount} for ${who}?` : prior > 0 ? `${who} already owes ${a(prior)}. Add another ${amount}?` : `Add ${amount} for ${who}?`;
+    const c = customer(p), who = n(c.name), amountPaise = p.amountPaise as number, amount = a(amountPaise);
+    const prior = p.priorBalancePaise == null ? null : p.priorBalancePaise as number;
+    if (c.kind === 'new') {
+      if (lang === 'hi-IN') return `ये नए ग्राहक हैं। ${who} के खाते में ${amount} जोड़ दूं?`;
+      if (lang === 'te-IN') return `${who} కొత్త కస్టమర్. ${amount} చేర్చనా?`;
+      return `New customer. Add ${amount} for ${who}?`;
+    }
+    if (prior !== null && prior > 0) {
+      const total = prior + amountPaise;
+      if (!Number.isSafeInteger(prior) || !Number.isSafeInteger(total)) throw new RangeError('Invalid balance');
+      if (lang === 'hi-IN') return `${who} का ${a(prior)} बाकी है। ${amount} जोड़ने पर कुल ${a(total)} होगा। जोड़ दूं?`;
+      if (lang === 'te-IN') return `${who} బాకీ ${a(prior)} ఉంది. ${amount} కలిపితే మొత్తం ${a(total)}. చేర్చనా?`;
+      return `${who} owes ${a(prior)}. With ${amount} more, total is ${a(total)}. Add it?`;
+    }
+    if (prior !== null && prior < 0) {
+      const total = prior + amountPaise;
+      if (!Number.isSafeInteger(prior) || !Number.isSafeInteger(total)) throw new RangeError('Invalid balance');
+      if (lang === 'hi-IN') {
+        const outcome = total < 0 ? `${a(-total)} अग्रिम बचेगा` : total === 0 ? 'हिसाब बराबर होगा' : `${a(total)} बाकी होगा`;
+        return `${who} के पास ${a(-prior)} अग्रिम है। ${amount} जोड़ने पर ${outcome}। जोड़ दूं?`;
+      }
+      if (lang === 'te-IN') {
+        const outcome = total < 0 ? `${a(-total)} ముందస్తు మిగులుతుంది` : total === 0 ? 'ఖాతా సరిపోతుంది' : `${a(total)} బాకీ అవుతుంది`;
+        return `${who} దగ్గర ${a(-prior)} ముందస్తు ఉంది. ${amount} కలిపితే ${outcome}. చేర్చనా?`;
+      }
+      const outcome = total < 0 ? `${a(-total)} advance stays` : total === 0 ? 'it settles to zero' : `${a(total)} is due`;
+      return `${who} has ${a(-prior)} advance. With ${amount} added, ${outcome}. Add it?`;
+    }
+    if (lang === 'hi-IN') return `${who} के खाते में ${amount} जोड़ दूं?`;
+    if (lang === 'te-IN') return `${who} ఖాతాలో ${amount} చేర్చనా?`;
+    return `Add ${amount} for ${who}?`;
   };
   if (lang === 'hi-IN') return {
-    ask_amount: () => 'कितने रुपये उधार दिए?', ask_customer: () => 'ग्राहक का नाम क्या है?', ask_alias: p => `ये नाम मिले: ${aliases(p)}। इनमें से कौन हैं?`, ask_create_customer: p => `${n(p.name)} नाम का ग्राहक नहीं मिला। क्या नया ग्राहक जोड़ूं?`, readback: read, readback_after_correction: p => `ठीक है। ${read(p)}`,
-    cancelled: () => 'ठीक है, रद्द कर दिया।', committed: p => `${a(p.amountPaise)} जोड़ दिए हैं। ${Number(p.balancePaise) < 0 ? `${n(p.customerName)} के पास अब ${a(-(p.balancePaise as number))} अग्रिम हैं।` : `${n(p.customerName)} का कुल उधार अब ${a(p.balancePaise)} है।`}`, balance: p => Number(p.balancePaise) < 0 ? `${n(p.customerName)} के पास ${a(-(p.balancePaise as number))} अग्रिम हैं।` : p.balancePaise === 0 ? `${n(p.customerName)} का कोई उधार नहीं है।` : `${n(p.customerName)} का कुल उधार ${a(p.balancePaise)} है।`, repeat_request: () => 'समझ नहीं आया। कृपया फिर से बोलें।', unsupported_language: () => unsupported, repayment_unsupported: () => 'अभी उधार चुकाने की सुविधा नहीं है। कुछ भी दर्ज नहीं हुआ।', commit_failed: () => 'कुछ भी सेव नहीं हुआ। कृपया फिर से कोशिश करें।', commit_uncertain_retrying: () => 'पता नहीं सेव हुआ या नहीं। दोबारा दर्ज होने से बचाने के लिए फिर कोशिश करने से पहले जांच करूंगा।', session_expired: () => 'सत्र समाप्त हो गया। फिर शुरू करने के लिए माइक्रोफोन दबाएं।',
+    ask_amount: () => 'कितने रुपये उधार लिखूं?',
+    ask_customer: () => 'किसका नाम लिखना है?',
+    ask_alias: p => `ये नाम मिले: ${aliases(p)}। इनमें से कौन?`,
+    ask_create_customer: p => `${n(p.name)} नाम का खाता नहीं है। नया खाता बना दूं?`,
+    readback: read,
+    readback_after_correction: p => `अच्छा। ${read(p)}`,
+    cancelled: () => 'ठीक है, कुछ नहीं लिखा।',
+    committed: p => `${a(p.amountPaise)} जोड़ दिए हैं। ${Number(p.balancePaise) < 0 ? `${n(p.customerName)} के पास अब ${a(-(p.balancePaise as number))} अग्रिम है।` : `${n(p.customerName)} का कुल बाकी अब ${a(p.balancePaise)} है।`}`,
+    balance: p => Number(p.balancePaise) < 0 ? `${n(p.customerName)} के पास ${a(-(p.balancePaise as number))} अग्रिम है।` : p.balancePaise === 0 ? `${n(p.customerName)} का कोई बाकी नहीं है।` : `${n(p.customerName)} का कुल बाकी ${a(p.balancePaise)} है।`,
+    repeat_request: () => 'माफ़ कीजिए, समझ नहीं आया। एक बार फिर बोलें।',
+    unsupported_language: () => unsupported,
+    repayment_unsupported: () => 'अभी जमा लिखने की सुविधा नहीं है। कुछ भी सेव नहीं हुआ।',
+    commit_failed: () => 'कुछ भी सेव नहीं हुआ। कृपया फिर कोशिश करें।',
+    commit_uncertain_retrying: () => 'अभी पक्का नहीं कि सेव हुआ या नहीं। दोबारा न लिखे, इसलिए पहले जांच करूंगा।',
+    session_expired: () => 'बातचीत का समय खत्म हो गया। फिर शुरू करने के लिए माइक दबाएं।',
   };
   if (lang === 'te-IN') return {
-    ask_amount: () => 'ఎంత అప్పుగా ఇచ్చారు?', ask_customer: () => 'కస్టమర్ పేరు ఏమిటి?', ask_alias: p => `ఈ పేర్లు కనిపించాయి: ${aliases(p)}. వీరిలో ఎవరు?`, ask_create_customer: p => `${n(p.name)} అనే కస్టమర్ కనిపించలేదు. కొత్త కస్టమర్‌ను చేర్చనా?`, readback: read, readback_after_correction: p => `సరే. ${read(p)}`,
-    cancelled: () => 'సరే, రద్దు చేశాను.', committed: p => `${a(p.amountPaise)} చేర్చాను. ${Number(p.balancePaise) < 0 ? `${n(p.customerName)} వద్ద ఇప్పుడు ${a(-(p.balancePaise as number))} ముందస్తు మొత్తం ఉంది.` : `${n(p.customerName)} మొత్తం బాకీ ఇప్పుడు ${a(p.balancePaise)}.`}`, balance: p => Number(p.balancePaise) < 0 ? `${n(p.customerName)} వద్ద ${a(-(p.balancePaise as number))} ముందస్తు మొత్తం ఉంది.` : p.balancePaise === 0 ? `${n(p.customerName)} బాకీ ఏమీ లేదు.` : `${n(p.customerName)} మొత్తం బాకీ ${a(p.balancePaise)}.`, repeat_request: () => 'అర్థం కాలేదు. దయచేసి మళ్లీ చెప్పండి.', unsupported_language: () => unsupported, repayment_unsupported: () => 'అప్పు తిరిగి చెల్లింపులు ఇంకా అందుబాటులో లేవు. ఏమీ నమోదు కాలేదు.', commit_failed: () => 'ఏమీ సేవ్ కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.', commit_uncertain_retrying: () => 'సేవ్ అయిందో లేదో తెలియదు. రెండుసార్లు నమోదు కాకుండా మళ్లీ ప్రయత్నించే ముందు తనిఖీ చేస్తాను.', session_expired: () => 'సమయం ముగిసింది. మళ్లీ మొదలుపెట్టడానికి మైక్రోఫోన్ నొక్కండి.',
+    ask_amount: () => 'ఎంత బాకీ రాయాలి?',
+    ask_customer: () => 'ఎవరి పేరు రాయాలి?',
+    ask_alias: p => `ఈ పేర్లు ఉన్నాయి: ${aliases(p)}. వీరిలో ఎవరు?`,
+    ask_create_customer: p => `${n(p.name)} ఖాతా లేదు. కొత్త ఖాతా తెరవనా?`,
+    readback: read,
+    readback_after_correction: p => `అలాగే. ${read(p)}`,
+    cancelled: () => 'సరే, ఏమీ రాయలేదు.',
+    committed: p => `${a(p.amountPaise)} చేర్చాను. ${Number(p.balancePaise) < 0 ? `${n(p.customerName)} దగ్గర ఇప్పుడు ${a(-(p.balancePaise as number))} ముందస్తు ఉంది.` : `${n(p.customerName)} మొత్తం బాకీ ఇప్పుడు ${a(p.balancePaise)}.`}`,
+    balance: p => Number(p.balancePaise) < 0 ? `${n(p.customerName)} దగ్గర ${a(-(p.balancePaise as number))} ముందస్తు ఉంది.` : p.balancePaise === 0 ? `${n(p.customerName)} బాకీ ఏమీ లేదు.` : `${n(p.customerName)} మొత్తం బాకీ ${a(p.balancePaise)}.`,
+    repeat_request: () => 'క్షమించండి, అర్థం కాలేదు. మళ్లీ చెప్పండి.',
+    unsupported_language: () => unsupported,
+    repayment_unsupported: () => 'జమ రాసే సౌకర్యం ఇంకా లేదు. ఏమీ సేవ్ కాలేదు.',
+    commit_failed: () => 'ఏమీ సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి.',
+    commit_uncertain_retrying: () => 'సేవ్ అయిందో లేదో పక్కాగా తెలియదు. రెండుసార్లు రాయకుండా ఉండేందుకు ముందు తనిఖీ చేస్తాను.',
+    session_expired: () => 'మాటల సమయం ముగిసింది. మళ్లీ మొదలుపెట్టడానికి మైక్ నొక్కండి.',
   };
   return {
-    ask_amount: () => 'How much credit did you give?', ask_customer: () => 'What is the customer’s name?', ask_alias: p => `I found these names: ${aliases(p)}. Which one?`, ask_create_customer: p => `I could not find a customer named ${n(p.name)}. Add a new customer?`, readback: read, readback_after_correction: p => `Okay. ${read(p)}`,
-    cancelled: () => 'Okay, cancelled.', committed: p => `Added ${a(p.amountPaise)}. ${Number(p.balancePaise) < 0 ? `${n(p.customerName)} now has an advance of ${a(-(p.balancePaise as number))}.` : `${n(p.customerName)} now owes a total of ${a(p.balancePaise)}.`}`, balance: p => Number(p.balancePaise) < 0 ? `${n(p.customerName)} has an advance of ${a(-(p.balancePaise as number))}.` : p.balancePaise === 0 ? `${n(p.customerName)} has no outstanding balance.` : `${n(p.customerName)} owes a total of ${a(p.balancePaise)}.`, repeat_request: () => 'I could not understand. Please repeat.', unsupported_language: () => unsupported, repayment_unsupported: () => 'Repayments are not supported yet. Nothing was recorded.', commit_failed: () => 'Nothing was saved. Please try again.', commit_uncertain_retrying: () => 'I am not sure whether it was saved. I will check before trying again to avoid recording it twice.', session_expired: () => 'The session ended. Tap the microphone to start again.',
+    ask_amount: () => 'How much should I add?',
+    ask_customer: () => 'Which customer is this for?',
+    ask_alias: p => `I found these names: ${aliases(p)}. Which one?`,
+    ask_create_customer: p => `No account for ${n(p.name)}. Create a new one?`,
+    readback: read,
+    readback_after_correction: p => `Got it. ${read(p)}`,
+    cancelled: () => 'Cancelled. Nothing was saved.',
+    committed: p => `Added ${a(p.amountPaise)}. ${Number(p.balancePaise) < 0 ? `${n(p.customerName)} now has ${a(-(p.balancePaise as number))} advance.` : `${n(p.customerName)} now owes ${a(p.balancePaise)}.`}`,
+    balance: p => Number(p.balancePaise) < 0 ? `${n(p.customerName)} has ${a(-(p.balancePaise as number))} advance.` : p.balancePaise === 0 ? `${n(p.customerName)} has no pending balance.` : `${n(p.customerName)} owes ${a(p.balancePaise)}.`,
+    repeat_request: () => 'Sorry, I missed that. Could you say it again?',
+    unsupported_language: () => unsupported,
+    repayment_unsupported: () => 'Repayments are not ready yet. Nothing was saved.',
+    commit_failed: () => 'Nothing was saved. Please try again.',
+    commit_uncertain_retrying: () => 'I cannot tell if that saved yet. I will check first to avoid adding it twice.',
+    session_expired: () => 'This chat ended. Tap the mic to start again.',
   };
 }
 export function formatMessage(key: MessageKey, params: Params, language: Language): string {

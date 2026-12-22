@@ -30,8 +30,7 @@ Set these in Vercel → Settings → Environment Variables (Production). Names m
 | Variable | What it is |
 |---|---|
 | `DATABASE_URL` | Neon **pooled** string, with `sslmode=require` |
-| `SARVAM_API_KEY` | Sarvam API key (speech) |
-| `OPENROUTER_API_KEY` | OpenRouter key (intent parser) |
+| `SARVAM_API_KEY` | Sarvam API key (speech and intent parser) |
 | `GROQ_API_KEY` | Groq key (speech fallback) |
 | `WORKSPACE_COOKIE_SECRET` | Random string, **at least 32 characters** |
 
@@ -40,12 +39,22 @@ and workspace secret are present.
 
 ## 4. Deploy (Vercel Hobby)
 
-1. Import the repository in Vercel (Hobby plan is enough).
-2. Framework preset: Next.js (auto-detected). No build overrides.
-3. Add the environment variables above, then deploy.
+1. Merge `dev` into `main` first (or point Vercel at the intended branch) before deploying.
+2. Import the repository in Vercel (Hobby plan is enough).
+3. Framework preset: Next.js (auto-detected). No build overrides — `npm run build` automatically copies the Silero VAD assets into `public/vad/`, so cached Vercel installs still include them.
+4. Add the environment variables above, then deploy.
 
-## 5. HTTPS and the microphone
+## 5. HTTPS, microphone, and smoke test
 
 Android Chrome only allows microphone access on secure origins. Vercel serves
 the app over automatic HTTPS, which is what makes the voice flow usable on a
 phone. Plain-HTTP deployments will get a working ledger UI but no mic.
+
+After deploying, run a quick smoke test on Android Chrome over HTTPS:
+
+- [ ] Tap the mic button and confirm the browser microphone prompt appears and succeeds.
+- [ ] Speak a short phrase and confirm hands-free VAD auto-stops when you finish speaking.
+- [ ] Record a credit, make a spoken correction before confirming, confirm it, then ask for the customer's balance.
+- [ ] Reload the page and confirm the customer and updated balance persist.
+
+> Note: BoloKhata is a cookie-isolated demo prototype (each visitor gets an isolated demo workspace), not a production financial ledger.

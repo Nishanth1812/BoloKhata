@@ -31,14 +31,18 @@ const customersSchema = z.object({ customers: z.array(customerRowSchema) });
 const transactionsSchema = z.object({ transactions: z.array(transactionRowSchema) });
 
 export async function fetchCustomers(): Promise<LedgerResult<CustomerRow>> {
-  const body = await getJson('/api/customers');
-  const parsed = customersSchema.safeParse(body);
+  const result = await getJson('/api/customers');
+  if (result.kind === 'unauthorized') return { ok: true, rows: [] };
+  if (result.kind === 'error') return { ok: false };
+  const parsed = customersSchema.safeParse(result.body);
   return parsed.success ? { ok: true, rows: parsed.data.customers } : { ok: false };
 }
 
 export async function fetchTransactions(limit = 100): Promise<LedgerResult<TransactionRow>> {
-  const body = await getJson(`/api/transactions?limit=${limit}`);
-  const parsed = transactionsSchema.safeParse(body);
+  const result = await getJson(`/api/transactions?limit=${limit}`);
+  if (result.kind === 'unauthorized') return { ok: true, rows: [] };
+  if (result.kind === 'error') return { ok: false };
+  const parsed = transactionsSchema.safeParse(result.body);
   return parsed.success ? { ok: true, rows: parsed.data.transactions } : { ok: false };
 }
 
@@ -48,13 +52,17 @@ export async function fetchLedger(): Promise<LedgerLists> {
   return { customers, transactions };
 }
 
-async function getJson(url: string): Promise<unknown> {
+type JsonResult = { kind: 'ok'; body: unknown } | { kind: 'unauthorized' } | { kind: 'error' };
+
+async function getJson(url: string): Promise<JsonResult> {
   let response: Response;
   try {
     response = await fetch(url, { method: 'GET', cache: 'no-store' });
   } catch {
-    return null;
+    return { kind: 'error' };
   }
-  if (!response.ok) return null;
-  return response.json().catch(() => null);
+  if (response.status === 401) return { kind: 'unauthorized' };
+  if (!response.ok) return { kind: 'error' };
+  const body: unknown = await response.json().catch(() => null);
+  return { kind: 'ok', body };
 }

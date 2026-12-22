@@ -87,7 +87,7 @@ export function getDb(): Db {
 
 export function getParser(): IntentParser {
   if (overrides.parser) return overrides.parser;
-  const apiKey = env('OPENROUTER_API_KEY');
+  const apiKey = env('SARVAM_API_KEY');
   if (!apiKey) throw new NotConfiguredError('parser');
   return createIntentParser({ apiKey });
 }
